@@ -80,6 +80,17 @@ async function postAccountUser(baseUrl, action, accessToken, requestData = {}) {
   });
 }
 
+async function postAccountAdditionalCost(baseUrl, action, accessToken, requestData = {}) {
+  return fetch(`${baseUrl}/iamApi/account/additionalCosts/${action}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(accessToken ? { Cookie: `accessToken=${accessToken}` } : {}),
+    },
+    body: JSON.stringify(requestData),
+  });
+}
+
 test('accepts the Playwright account only with its matching password', async (t) => {
   const baseUrl = await startTestServer(t);
   const response = await postLogin(baseUrl, 'playwright@a.com', 'Playwright123!');
@@ -297,6 +308,49 @@ test('returns account summary for each supported role and requires a session', a
   assert.equal(unauthenticated.status, 401);
 });
 
+test('returns account allowance and anniversary boundary fixtures', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const cases = [
+    { token: 'small-near-limit-access-token', tier: 'small', allowance: 200, used: 199 },
+    {
+      token: 'small-at-limit-access-token',
+      tier: 'small',
+      allowance: 200,
+      used: 200,
+      anniversary: '2027-03-01',
+    },
+    { token: 'medium-near-limit-access-token', tier: 'medium', allowance: 500, used: 499 },
+    { token: 'medium-at-limit-access-token', tier: 'medium', allowance: 500, used: 500 },
+    { token: 'large-near-limit-access-token', tier: 'large', allowance: 1000, used: 999 },
+    { token: 'large-at-limit-access-token', tier: 'large', allowance: 1000, used: 1000 },
+    {
+      token: 'anniversary-on-access-token',
+      tier: 'small',
+      allowance: 200,
+      used: 0,
+      anniversary: '2027-03-01',
+    },
+    {
+      token: 'anniversary-after-access-token',
+      tier: 'small',
+      allowance: 200,
+      used: 1,
+      anniversary: '2028-03-01',
+    },
+  ];
+
+  for (const boundaryCase of cases) {
+    const response = await getAccountSummary(baseUrl, boundaryCase.token);
+    const account = await response.json();
+
+    assert.equal(response.status, 200, boundaryCase.token);
+    assert.equal(account.tier, boundaryCase.tier);
+    assert.equal(account.annualProposalAllowance, boundaryCase.allowance);
+    assert.equal(account.annualProposalsUsed, boundaryCase.used);
+    assert.equal(account.subscriptionAnniversary, boundaryCase.anniversary || '2027-03-01');
+  }
+});
+
 test('role-specific login accounts issue cookies accepted by the account-settings API', async (t) => {
   const baseUrl = await startTestServer(t);
   const accounts = [
@@ -423,6 +477,98 @@ test('allows Manager user removal but denies Employee removal', async (t) => {
   const unauthenticated = await postAccountUser(baseUrl, 'add', undefined, {
     email: 'added@example.com',
     role: 'manager',
+  });
+  assert.equal(unauthenticated.status, 401);
+});
+
+test('lists account additional costs for every role and requires a session', async (t) => {
+  const baseUrl = await startTestServer(t);
+
+  for (const accessToken of [
+    'owner-access-token',
+    'manager-access-token',
+    'employee-access-token',
+    'webadmin-access-token',
+  ]) {
+    const response = await fetch(`${baseUrl}/iamApi/account/additionalCosts`, {
+      headers: { Cookie: `accessToken=${accessToken}` },
+    });
+    const costs = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(costs.map(({ kind }) => kind), ['dollar', 'percentage']);
+  }
+
+  const unauthenticated = await fetch(`${baseUrl}/iamApi/account/additionalCosts`);
+  assert.equal(unauthenticated.status, 401);
+});
+
+test('creates, updates, disables, and removes account additional costs', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const created = await postAccountAdditionalCost(baseUrl, 'create', 'owner-access-token', {
+    name: 'Service fee',
+    kind: 'percentage',
+    value: 5,
+  });
+  assert.equal(created.status, 200);
+  assert.deepEqual(await created.json(), {
+    id: 'account-cost-3',
+    name: 'Service fee',
+    kind: 'percentage',
+    value: 5,
+    enabled: true,
+  });
+
+  const updated = await postAccountAdditionalCost(baseUrl, 'update', 'owner-access-token', {
+    id: 'account-cost-3',
+    name: 'Service fee',
+    kind: 'percentage',
+    value: 5,
+    enabled: false,
+  });
+  assert.equal(updated.status, 200);
+  assert.equal((await updated.json()).enabled, false);
+
+  const removed = await postAccountAdditionalCost(baseUrl, 'remove', 'owner-access-token', {
+    id: 'account-cost-3',
+  });
+  assert.equal(removed.status, 200);
+  assert.deepEqual(await removed.json(), { removed: true });
+
+  const employeeUpdate = await postAccountAdditionalCost(baseUrl, 'update', 'employee-access-token', {
+    id: 'account-cost-1',
+    name: 'Delivery',
+    kind: 'dollar',
+    value: 25,
+    enabled: false,
+  });
+  assert.equal(employeeUpdate.status, 200);
+  const employeeRemoval = await postAccountAdditionalCost(baseUrl, 'remove', 'employee-access-token', {
+    id: 'account-cost-1',
+  });
+  assert.equal(employeeRemoval.status, 403);
+});
+
+test('returns account additional-cost validation, server-error, and unauthenticated responses', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const invalid = await postAccountAdditionalCost(baseUrl, 'create', 'owner-access-token', {
+    name: 'Zero fee',
+    kind: 'dollar',
+    value: 0,
+  });
+  assert.equal(invalid.status, 400);
+
+  const serverError = await postAccountAdditionalCost(baseUrl, 'create', 'owner-access-token', {
+    name: 'Server error',
+    kind: 'dollar',
+    value: 99,
+  });
+  assert.equal(serverError.status, 500);
+
+  const unauthenticated = await postAccountAdditionalCost(baseUrl, 'create', undefined, {
+    name: 'Service fee',
+    kind: 'percentage',
+    value: 5,
   });
   assert.equal(unauthenticated.status, 401);
 });
