@@ -605,6 +605,26 @@ test('returns Step 4 client and folder structure scenarios', async (t) => {
   assert.equal(proposals.status, 200);
   assert.equal((await proposals.json()).length, 2);
 
+  const managerClientsResponse = await getStep4Resource(baseUrl, 'clients', 'manager-access-token');
+  assert.equal(managerClientsResponse.status, 200);
+  const managerClients = await managerClientsResponse.json();
+  assert.equal(managerClients.length, 100);
+  assert.equal(managerClients[99].name, 'Manager Client 100');
+
+  const managerFoldersResponse = await getStep4Resource(baseUrl, 'folders', 'manager-access-token');
+  assert.equal(managerFoldersResponse.status, 200);
+  const managerFolders = await managerFoldersResponse.json();
+  assert.equal(managerFolders.length, 100);
+  const foldersById = new Map(managerFolders.map((folder) => [folder.id, folder]));
+  assert.equal(foldersById.get('folder-2').parentId, 'folder-1');
+  assert.equal(foldersById.get('folder-4').parentId, 'folder-3');
+  assert.equal(managerFolders.filter((folder) => folder.parentId === null).length, 10);
+
+  for (const resource of ['proposals']) {
+    const managerResponse = await getStep4Resource(baseUrl, resource, 'manager-access-token');
+    assert.equal(managerResponse.status, 200, `Manager can load ${resource}`);
+  }
+
   const unauthenticated = await getStep4Resource(baseUrl, 'clients');
   assert.equal(unauthenticated.status, 401);
 });
@@ -636,6 +656,12 @@ test('covers Step 4 client, folder, and proposal mutations', async (t) => {
   });
   assert.equal(assigned.status, 200);
   assert.equal((await assigned.json()).clientId, 'client-1');
+
+  const managerRemoval = await postStep4Resource(baseUrl, 'clients', 'remove', 'manager-access-token', {
+    id: 'client-2',
+  });
+  assert.equal(managerRemoval.status, 200);
+  assert.deepEqual(await managerRemoval.json(), { removed: true });
 
   const employeeRemoval = await postStep4Resource(baseUrl, 'clients', 'remove', 'employee-access-token', {
     id: 'client-1',
