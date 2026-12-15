@@ -22,6 +22,30 @@ async function postLogin(baseUrl, username, password) {
   });
 }
 
+async function postRefresh(baseUrl, refreshToken) {
+  return fetch(`${baseUrl}/iamApi/refreshToken`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ refreshToken }),
+  });
+}
+
+async function postLogoutEverywhere(baseUrl) {
+  return fetch(`${baseUrl}/iamApi/logoutEverywhere`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+}
+
+async function postRegistration(baseUrl, requestData) {
+  return fetch(`${baseUrl}/iamApi/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(requestData),
+  });
+}
+
 test('accepts the Playwright account only with its matching password', async (t) => {
   const baseUrl = await startTestServer(t);
   const response = await postLogin(baseUrl, 'playwright@a.com', 'Playwright123!');
@@ -51,6 +75,48 @@ test('expires the access token cookie when logging out', async (t) => {
   assert.match(accessTokenCookie, /Secure/i);
 });
 
+test('expires the access token cookie when logging out everywhere', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const response = await postLogoutEverywhere(baseUrl);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {});
+  const accessTokenCookie = response.headers.get('set-cookie');
+  assert.match(accessTokenCookie, /^accessToken=;/);
+  assert.match(accessTokenCookie, /Expires=Thu, 01 Jan 1970/i);
+  assert.match(accessTokenCookie, /HttpOnly/i);
+  assert.match(accessTokenCookie, /Secure/i);
+});
+
+test('rotates the refresh token and issues a secure access-token cookie', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const response = await postRefresh(baseUrl, 'playwright-refresh-token');
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { refreshToken: 'rotated-refresh-token' });
+  const accessTokenCookie = response.headers.get('set-cookie');
+  assert.match(accessTokenCookie, /^accessToken=refreshed-access-token;/);
+  assert.match(accessTokenCookie, /HttpOnly/i);
+  assert.match(accessTokenCookie, /Secure/i);
+  assert.match(accessTokenCookie, /SameSite=None/i);
+});
+
+test('rejects an expired refresh token', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const response = await postRefresh(baseUrl, 'expired-refresh-token');
+
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { errorCode: 0 });
+});
+
+test('can simulate a malformed successful refresh response', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const response = await postRefresh(baseUrl, 'malformed-refresh-token');
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {});
+});
+
 test('allows credentialed requests from the local Angular origin', async (t) => {
   const baseUrl = await startTestServer(t);
   const response = await fetch(`${baseUrl}/iamApi/login`, {
@@ -63,6 +129,19 @@ test('allows credentialed requests from the local Angular origin', async (t) => 
 
   assert.equal(response.headers.get('access-control-allow-origin'), 'http://127.0.0.1:4200');
   assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
+  assert.match(response.headers.get('access-control-expose-headers') || '', /X-Conversation-ID/i);
+});
+
+test('adds a conversation ID to matched and unmatched API responses', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const success = await postLogin(baseUrl, 'success@a.com', 'any-password');
+  const failure = await postLogin(baseUrl, 'unknown@a.com', 'any-password');
+
+  const successConversationId = success.headers.get('x-conversation-id');
+  const failureConversationId = failure.headers.get('x-conversation-id');
+  assert.ok(successConversationId);
+  assert.ok(failureConversationId);
+  assert.notEqual(successConversationId, failureConversationId);
 });
 
 test('rejects an incorrect password for the Playwright account', async (t) => {
@@ -70,6 +149,22 @@ test('rejects an incorrect password for the Playwright account', async (t) => {
   const response = await postLogin(baseUrl, 'playwright@a.com', 'WrongPassword123!');
 
   assert.equal(response.status, 401);
+});
+
+test('returns a successful login response without a refresh token when configured', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const response = await postLogin(baseUrl, 'noRefreshToken@a.com', 'any-password');
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {});
+});
+
+test('returns a successful login response with a blank refresh token when configured', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const response = await postLogin(baseUrl, 'blankRefreshToken@a.com', 'any-password');
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { refreshToken: '  ' });
 });
 
 test('returns the configured forbidden response for the Playwright access-denied scenario', async (t) => {
@@ -174,23 +269,91 @@ test('parses multipart form data and matches every configured request parameter'
 
 test('continues to parse JSON registration requests', async (t) => {
   const baseUrl = await startTestServer(t);
-  const response = await fetch(`${baseUrl}/iamApi/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'success@a.com', password: 'any-password' }),
+  const response = await postRegistration(baseUrl, {
+    username: 'success@a.com',
+    phoneNumber: '2125550100',
+    password: 'any-password',
   });
 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { refreshToken: 'abc' });
 });
 
-test('redacts passwords from request logs', async (t) => {
+test('simulates registration credentials being accepted by a later login', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const credentials = {
+    username: 'welcome@a.com',
+    phoneNumber: '2125550140',
+    password: 'Playwright123!',
+  };
+  const registration = await postRegistration(baseUrl, credentials);
+  const login = await postLogin(baseUrl, credentials.username, credentials.password);
+
+  assert.equal(registration.status, 200);
+  assert.equal(login.status, 200);
+  assert.deepEqual(await login.json(), { refreshToken: 'welcome-session-token' });
+});
+
+test('returns the duplicate-account response for an already registered email', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const response = await postRegistration(baseUrl, {
+    username: 'fail5@a.com',
+    phoneNumber: '2125550100',
+    password: 'Playwright123!',
+  });
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { errorCode: 5 });
+});
+
+test('does not match successful registration when the phone number is missing', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const response = await postRegistration(baseUrl, {
+    username: 'success@a.com',
+    password: 'any-password',
+  });
+
+  assert.equal(response.status, 404);
+});
+
+test('returns the duplicate-account response for an already registered phone number', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const response = await postRegistration(baseUrl, {
+    username: 'duplicatePhone@a.com',
+    phoneNumber: '2125550130',
+    password: 'Playwright123!',
+  });
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { errorCode: 5 });
+});
+
+test('returns the password-requirements response for a common password', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const response = await postRegistration(baseUrl, {
+    username: 'commonPassword@a.com',
+    phoneNumber: '2125550131',
+    password: 'Password123!',
+  });
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { errorCode: 2 });
+});
+
+test('redacts passwords from login and registration request logs', async (t) => {
   const logs = [];
   const baseUrl = await startTestServer(t, { log: (message) => logs.push(message) });
-  const password = 'Playwright123!';
-  await postLogin(baseUrl, 'playwright@a.com', password);
+  const loginPassword = 'Playwright123!';
+  const registrationPassword = 'RegistrationSecret123!';
+  await postLogin(baseUrl, 'playwright@a.com', loginPassword);
+  await postRegistration(baseUrl, {
+    username: 'success@a.com',
+    phoneNumber: '2125550100',
+    password: registrationPassword,
+  });
 
   const requestLog = logs.join('\n');
-  assert.equal(requestLog.includes(password), false);
+  assert.equal(requestLog.includes(loginPassword), false);
+  assert.equal(requestLog.includes(registrationPassword), false);
   assert.equal(requestLog.includes('[REDACTED]'), true);
 });

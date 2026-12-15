@@ -6,13 +6,63 @@
       {
         "description": "Successful registration",
         "trigger": {
-          "paramName": "username",
-          "paramValue": "success@a.com"
+          "params": {
+            "username": "success@a.com",
+            "phoneNumber": "2125550100"
+          }
         },
         "response": {
           "status": 200,
           "responseData": {
             "refreshToken": "abc"
+          }
+        }
+      },
+      {
+        "description": "Successful registration for the guided login journey",
+        "trigger": {
+          "params": {
+            "username": "welcome@a.com",
+            "phoneNumber": "2125550140",
+            "password": "Playwright123!"
+          }
+        },
+        "response": {
+          "status": 200,
+          "responseData": {
+            "status": "success"
+          }
+        }
+      },
+      {
+        "description": "Registration rejected because the phone number is already registered",
+        "trigger": {
+          "params": {
+            "username": "duplicatePhone@a.com",
+            "phoneNumber": "2125550130",
+            "password": "Playwright123!"
+          }
+        },
+        "response": {
+          "status": 400,
+          "responseData": {
+            "errorCode": 5
+          }
+        }
+      },
+      {
+        "description": "Registration rejected because the password is common",
+        "trigger": {
+          "params": {
+            "username": "commonPassword@a.com",
+            "phoneNumber": "2125550131",
+            "password": "Password123!"
+          }
+        },
+        "response": {
+          "status": 400,
+          "responseData": {
+            "errorCode": 2
           }
         }
       },
@@ -132,6 +182,26 @@
         }
       },
       {
+        "description": "Guided registration account logs in",
+        "trigger": {
+          "params": {
+            "username": "welcome@a.com",
+            "password": "Playwright123!"
+          }
+        },
+        "response": {
+          "status": 200,
+          "responseData": {
+            "refreshToken": "welcome-session-token"
+          },
+          "accessToken": {
+            "name": "accessToken",
+            "value": "welcome-access-token",
+            "maxAge": 330000
+          }
+        }
+      },
+      {
         "description": "Successful login",
         "trigger": {
           "paramName": "username",
@@ -203,6 +273,78 @@
         "response": {
           "status": 401,
           "responseData": {}
+        }
+      }
+    ]
+  },
+  "iamApi/refreshToken": {
+    "requestMethod": "POST",
+    "dataType": "formdata",
+    "scenarios": [
+      {
+        "description": "Refreshes and rotates the Playwright session",
+        "trigger": {
+          "paramName": "refreshToken",
+          "paramValue": "playwright-refresh-token"
+        },
+        "response": {
+          "status": 200,
+          "responseData": {
+            "refreshToken": "rotated-refresh-token"
+          },
+          "accessToken": {
+            "name": "accessToken",
+            "value": "refreshed-access-token",
+            "maxAge": 330000
+          }
+        }
+      },
+      {
+        "description": "Rejects an expired refresh token",
+        "trigger": {
+          "paramName": "refreshToken",
+          "paramValue": "expired-refresh-token"
+        },
+        "response": {
+          "status": 401,
+          "responseData": {
+            "errorCode": 0
+          },
+          "accessToken": {
+            "name": "accessToken",
+            "clear": true
+          }
+        }
+      },
+      {
+        "description": "Returns a malformed successful refresh response",
+        "trigger": {
+          "paramName": "refreshToken",
+          "paramValue": "malformed-refresh-token"
+        },
+        "response": {
+          "status": 200,
+          "responseData": {}
+        }
+      }
+    ]
+  },
+  "iamApi/logoutEverywhere": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Clears the access token cookie when logging out everywhere",
+        "trigger": {
+          "params": {}
+        },
+        "response": {
+          "status": 200,
+          "responseData": {},
+          "accessToken": {
+            "name": "accessToken",
+            "clear": true
+          }
         }
       }
     ]

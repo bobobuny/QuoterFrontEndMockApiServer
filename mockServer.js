@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const { randomUUID } = require('node:crypto');
 const bodyParser = require('body-parser');
 const cors = require('cors');
 const multer = require('multer');
@@ -11,9 +12,14 @@ function loadMockData() {
 
 function createApp(mockData = loadMockData(), logger = console) {
   const app = express();
+  app.use((req, res, next) => {
+    res.setHeader('X-Conversation-ID', randomUUID());
+    next();
+  });
   app.use(cors({
     origin: ['http://127.0.0.1:4200', 'http://localhost:4200'],
     credentials: true,
+    exposedHeaders: ['X-Conversation-ID'],
   }));
   app.use(bodyParser.json());
   app.use(bodyParser.urlencoded({ extended: true }));
