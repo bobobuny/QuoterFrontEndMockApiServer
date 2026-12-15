@@ -171,6 +171,78 @@
         }
       },
       {
+        "description": "Owner account for manual account-settings testing",
+        "trigger": {
+          "params": {
+            "username": "owner@a.com",
+            "password": "Playwright123!"
+          }
+        },
+        "response": {
+          "status": 200,
+          "responseData": { "refreshToken": "owner-session-token" },
+          "accessToken": {
+            "name": "accessToken",
+            "value": "owner-access-token",
+            "maxAge": 3600000
+          }
+        }
+      },
+      {
+        "description": "Manager account for manual account-settings testing",
+        "trigger": {
+          "params": {
+            "username": "manager@a.com",
+            "password": "Playwright123!"
+          }
+        },
+        "response": {
+          "status": 200,
+          "responseData": { "refreshToken": "manager-session-token" },
+          "accessToken": {
+            "name": "accessToken",
+            "value": "manager-access-token",
+            "maxAge": 3600000
+          }
+        }
+      },
+      {
+        "description": "Employee account for manual account-settings testing",
+        "trigger": {
+          "params": {
+            "username": "employee@a.com",
+            "password": "Playwright123!"
+          }
+        },
+        "response": {
+          "status": 200,
+          "responseData": { "refreshToken": "employee-session-token" },
+          "accessToken": {
+            "name": "accessToken",
+            "value": "employee-access-token",
+            "maxAge": 3600000
+          }
+        }
+      },
+      {
+        "description": "Web Administrator account for manual account-settings testing",
+        "trigger": {
+          "params": {
+            "username": "webadmin@a.com",
+            "password": "Playwright123!"
+          }
+        },
+        "response": {
+          "status": 200,
+          "responseData": { "refreshToken": "webadmin-session-token" },
+          "accessToken": {
+            "name": "accessToken",
+            "value": "webadmin-access-token",
+            "maxAge": 3600000
+          }
+        }
+      },
+      {
         "description": "Playwright account rejects incorrect password",
         "trigger": {
           "paramName": "username",
@@ -616,6 +688,249 @@
       }
     ]
   },
+  "iamApi/account/users": {
+    "requestMethod": "GET",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Owner lists account users",
+        "trigger": { "cookies": { "accessToken": "owner-access-token" } },
+        "response": {
+          "status": 200,
+          "responseData": [
+            { "id": "manager-1", "email": "manager@example.com", "role": "manager", "enabled": true },
+            { "id": "employee-1", "email": "employee@example.com", "role": "employee", "enabled": true }
+          ]
+        }
+      },
+      {
+        "description": "Manager lists account users",
+        "trigger": { "cookies": { "accessToken": "manager-access-token" } },
+        "response": {
+          "status": 200,
+          "responseData": [
+            { "id": "manager-1", "email": "manager@example.com", "role": "manager", "enabled": true },
+            { "id": "employee-1", "email": "employee@example.com", "role": "employee", "enabled": true }
+          ]
+        }
+      },
+      {
+        "description": "Employee lists account users",
+        "trigger": { "cookies": { "accessToken": "employee-access-token" } },
+        "response": {
+          "status": 200,
+          "responseData": [
+            { "id": "manager-1", "email": "manager@example.com", "role": "manager", "enabled": true },
+            { "id": "employee-1", "email": "employee@example.com", "role": "employee", "enabled": true }
+          ]
+        }
+      },
+      {
+        "description": "Web Administrator lists account users",
+        "trigger": { "cookies": { "accessToken": "webadmin-access-token" } },
+        "response": {
+          "status": 200,
+          "responseData": [
+            { "id": "manager-1", "email": "manager@example.com", "role": "manager", "enabled": true },
+            { "id": "employee-1", "email": "employee@example.com", "role": "employee", "enabled": true }
+          ]
+        }
+      },
+      {
+        "description": "Listing account users requires an authenticated session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/account/users/add": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Simulates a server error while adding an account user",
+        "trigger": {
+          "cookies": { "accessToken": "owner-access-token" },
+          "params": { "email": "server-error@example.com", "role": "employee" }
+        },
+        "response": { "status": 500, "responseData": { "errorCode": 1 } }
+      },
+      {
+        "description": "Owner adds an account user",
+        "trigger": {
+          "cookies": { "accessToken": "owner-access-token" },
+          "params": { "email": "added@example.com", "role": "manager" }
+        },
+        "response": {
+          "status": 200,
+          "responseData": { "id": "added-user-1", "email": "added@example.com", "role": "manager", "enabled": true }
+        }
+      },
+      {
+        "description": "Manager adds an account user",
+        "trigger": {
+          "cookies": { "accessToken": "manager-access-token" },
+          "params": { "email": "added@example.com", "role": "manager" }
+        },
+        "response": {
+          "status": 200,
+          "responseData": { "id": "added-user-1", "email": "added@example.com", "role": "manager", "enabled": true }
+        }
+      },
+      {
+        "description": "Employee adds an account user",
+        "trigger": {
+          "cookies": { "accessToken": "employee-access-token" },
+          "params": { "email": "added@example.com", "role": "manager" }
+        },
+        "response": {
+          "status": 200,
+          "responseData": { "id": "added-user-1", "email": "added@example.com", "role": "manager", "enabled": true }
+        }
+      },
+      {
+        "description": "Web Administrator adds an account user",
+        "trigger": {
+          "cookies": { "accessToken": "webadmin-access-token" },
+          "params": { "email": "added@example.com", "role": "manager" }
+        },
+        "response": {
+          "status": 200,
+          "responseData": { "id": "added-user-1", "email": "added@example.com", "role": "manager", "enabled": true }
+        }
+      },
+      {
+        "description": "Owner account-user validation failure",
+        "trigger": { "cookies": { "accessToken": "owner-access-token" } },
+        "response": { "status": 400, "responseData": { "errorCode": 3 } }
+      },
+      {
+        "description": "Manager account-user validation failure",
+        "trigger": { "cookies": { "accessToken": "manager-access-token" } },
+        "response": { "status": 400, "responseData": { "errorCode": 3 } }
+      },
+      {
+        "description": "Employee account-user validation failure",
+        "trigger": { "cookies": { "accessToken": "employee-access-token" } },
+        "response": { "status": 400, "responseData": { "errorCode": 3 } }
+      },
+      {
+        "description": "Web Administrator account-user validation failure",
+        "trigger": { "cookies": { "accessToken": "webadmin-access-token" } },
+        "response": { "status": 400, "responseData": { "errorCode": 3 } }
+      },
+      {
+        "description": "Adding an account user requires an authenticated session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/account/users/update": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Updates an account user's role and status",
+        "trigger": {
+          "cookies": { "accessToken": "owner-access-token" },
+          "params": { "id": "added-user-1", "role": "manager", "enabled": false }
+        },
+        "response": {
+          "status": 200,
+          "responseData": { "id": "added-user-1", "email": "added@example.com", "role": "manager", "enabled": false }
+        }
+      },
+      {
+        "description": "Manager updates an account user's role and status",
+        "trigger": {
+          "cookies": { "accessToken": "manager-access-token" },
+          "params": { "id": "added-user-1", "role": "manager", "enabled": false }
+        },
+        "response": {
+          "status": 200,
+          "responseData": { "id": "added-user-1", "email": "added@example.com", "role": "manager", "enabled": false }
+        }
+      },
+      {
+        "description": "Employee updates an account user's role and status",
+        "trigger": {
+          "cookies": { "accessToken": "employee-access-token" },
+          "params": { "id": "added-user-1", "role": "manager", "enabled": false }
+        },
+        "response": {
+          "status": 200,
+          "responseData": { "id": "added-user-1", "email": "added@example.com", "role": "manager", "enabled": false }
+        }
+      },
+      {
+        "description": "Web Administrator updates an account user's role and status",
+        "trigger": {
+          "cookies": { "accessToken": "webadmin-access-token" },
+          "params": { "id": "added-user-1", "role": "manager", "enabled": false }
+        },
+        "response": {
+          "status": 200,
+          "responseData": { "id": "added-user-1", "email": "added@example.com", "role": "manager", "enabled": false }
+        }
+      },
+      {
+        "description": "Account user update validation failure",
+        "trigger": { "cookies": { "accessToken": "owner-access-token" } },
+        "response": { "status": 400, "responseData": { "errorCode": 3 } }
+      },
+      {
+        "description": "Account user updates require an authenticated session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/account/users/remove": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Owner removes an account user",
+        "trigger": {
+          "cookies": { "accessToken": "owner-access-token" },
+          "params": { "id": "added-user-1" }
+        },
+        "response": { "status": 200, "responseData": { "removed": true } }
+      },
+      {
+        "description": "Manager removes an account user",
+        "trigger": {
+          "cookies": { "accessToken": "manager-access-token" },
+          "params": { "id": "employee-1" }
+        },
+        "response": { "status": 200, "responseData": { "removed": true } }
+      },
+      {
+        "description": "Employee cannot remove account users",
+        "trigger": { "cookies": { "accessToken": "employee-access-token" } },
+        "response": { "status": 403, "responseData": { "errorCode": 0 } }
+      },
+      {
+        "description": "Web Administrator removes an account user",
+        "trigger": {
+          "cookies": { "accessToken": "webadmin-access-token" },
+          "params": { "id": "added-user-1" }
+        },
+        "response": { "status": 200, "responseData": { "removed": true } }
+      },
+      {
+        "description": "Removing an account user requires a valid request",
+        "trigger": { "cookies": { "accessToken": "owner-access-token" } },
+        "response": { "status": 400, "responseData": { "errorCode": 3 } }
+      },
+      {
+        "description": "Removing an account user requires an authenticated session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
   "iamApi/sessionStatus": {
     "requestMethod": "GET",
     "dataType": "json",
@@ -647,6 +962,26 @@
             "status": "active"
           }
         }
+      },
+      {
+        "description": "Authenticates the Owner manual account-settings session",
+        "trigger": { "cookies": { "accessToken": "owner-access-token" } },
+        "response": { "status": 200, "responseData": { "status": "active" } }
+      },
+      {
+        "description": "Authenticates the Manager manual account-settings session",
+        "trigger": { "cookies": { "accessToken": "manager-access-token" } },
+        "response": { "status": 200, "responseData": { "status": "active" } }
+      },
+      {
+        "description": "Authenticates the Employee manual account-settings session",
+        "trigger": { "cookies": { "accessToken": "employee-access-token" } },
+        "response": { "status": 200, "responseData": { "status": "active" } }
+      },
+      {
+        "description": "Authenticates the Web Administrator manual account-settings session",
+        "trigger": { "cookies": { "accessToken": "webadmin-access-token" } },
+        "response": { "status": 200, "responseData": { "status": "active" } }
       },
       {
         "description": "Authenticates a session after access-token refresh",

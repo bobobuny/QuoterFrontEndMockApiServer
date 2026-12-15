@@ -52,6 +52,12 @@ async function getAccountSummary(baseUrl, accessToken) {
   });
 }
 
+async function getSessionStatus(baseUrl, accessToken) {
+  return fetch(`${baseUrl}/iamApi/sessionStatus`, {
+    headers: { Cookie: `accessToken=${accessToken}` },
+  });
+}
+
 async function postAccountTier(baseUrl, accessToken, tier) {
   return fetch(`${baseUrl}/iamApi/account/tier`, {
     method: 'POST',
@@ -60,6 +66,17 @@ async function postAccountTier(baseUrl, accessToken, tier) {
       ...(accessToken ? { Cookie: `accessToken=${accessToken}` } : {}),
     },
     body: JSON.stringify({ tier }),
+  });
+}
+
+async function postAccountUser(baseUrl, action, accessToken, requestData = {}) {
+  return fetch(`${baseUrl}/iamApi/account/users/${action}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(accessToken ? { Cookie: `accessToken=${accessToken}` } : {}),
+    },
+    body: JSON.stringify(requestData),
   });
 }
 
@@ -280,6 +297,30 @@ test('returns account summary for each supported role and requires a session', a
   assert.equal(unauthenticated.status, 401);
 });
 
+test('role-specific login accounts issue cookies accepted by the account-settings API', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const accounts = [
+    { username: 'owner@a.com', role: 'owner', token: 'owner-access-token' },
+    { username: 'manager@a.com', role: 'manager', token: 'manager-access-token' },
+    { username: 'employee@a.com', role: 'employee', token: 'employee-access-token' },
+    { username: 'webadmin@a.com', role: 'webAdministrator', token: 'webadmin-access-token' },
+  ];
+
+  for (const account of accounts) {
+    const login = await postLogin(baseUrl, account.username, 'Playwright123!');
+    assert.equal(login.status, 200);
+    assert.match(login.headers.get('set-cookie') || '', new RegExp(`accessToken=${account.token};`));
+
+    const sessionStatus = await getSessionStatus(baseUrl, account.token);
+    assert.equal(sessionStatus.status, 200);
+    assert.deepEqual(await sessionStatus.json(), { status: 'active' });
+
+    const summary = await getAccountSummary(baseUrl, account.token);
+    assert.equal(summary.status, 200);
+    assert.equal((await summary.json()).role, account.role);
+  }
+});
+
 test('allows Owner and Web Administrator tier changes but denies Manager and Employee', async (t) => {
   const baseUrl = await startTestServer(t);
   const allowed = [
@@ -303,6 +344,86 @@ test('allows Owner and Web Administrator tier changes but denies Manager and Emp
   }
 
   const unauthenticated = await postAccountTier(baseUrl, undefined, 'medium');
+  assert.equal(unauthenticated.status, 401);
+});
+
+test('lists account users for every role and requires a session', async (t) => {
+  const baseUrl = await startTestServer(t);
+
+  for (const accessToken of [
+    'owner-access-token',
+    'manager-access-token',
+    'employee-access-token',
+    'webadmin-access-token',
+  ]) {
+    const response = await fetch(`${baseUrl}/iamApi/account/users`, {
+      headers: { Cookie: `accessToken=${accessToken}` },
+    });
+    const users = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(users.length, 2);
+    assert.deepEqual(users.map(({ role }) => role), ['manager', 'employee']);
+  }
+
+  const unauthenticated = await fetch(`${baseUrl}/iamApi/account/users`);
+  assert.equal(unauthenticated.status, 401);
+});
+
+test('creates and updates account users without implying invitation emails', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const created = await postAccountUser(baseUrl, 'add', 'owner-access-token', {
+    email: 'added@example.com',
+    role: 'manager',
+  });
+
+  assert.equal(created.status, 200);
+  assert.deepEqual(await created.json(), {
+    id: 'added-user-1',
+    email: 'added@example.com',
+    role: 'manager',
+    enabled: true,
+  });
+
+  const updated = await postAccountUser(baseUrl, 'update', 'owner-access-token', {
+    id: 'added-user-1',
+    role: 'manager',
+    enabled: false,
+  });
+  assert.equal(updated.status, 200);
+  assert.equal((await updated.json()).enabled, false);
+
+  const invalid = await postAccountUser(baseUrl, 'add', 'owner-access-token', {
+    email: '',
+    role: 'owner',
+  });
+  assert.equal(invalid.status, 400);
+
+  const serverError = await postAccountUser(baseUrl, 'add', 'owner-access-token', {
+    email: 'server-error@example.com',
+    role: 'employee',
+  });
+  assert.equal(serverError.status, 500);
+  assert.deepEqual(await serverError.json(), { errorCode: 1 });
+});
+
+test('allows Manager user removal but denies Employee removal', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const managerRemoval = await postAccountUser(baseUrl, 'remove', 'manager-access-token', {
+    id: 'employee-1',
+  });
+  assert.equal(managerRemoval.status, 200);
+  assert.deepEqual(await managerRemoval.json(), { removed: true });
+
+  const employeeRemoval = await postAccountUser(baseUrl, 'remove', 'employee-access-token', {
+    id: 'employee-1',
+  });
+  assert.equal(employeeRemoval.status, 403);
+
+  const unauthenticated = await postAccountUser(baseUrl, 'add', undefined, {
+    email: 'added@example.com',
+    role: 'manager',
+  });
   assert.equal(unauthenticated.status, 401);
 });
 
