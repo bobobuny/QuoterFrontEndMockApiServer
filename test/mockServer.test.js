@@ -46,6 +46,23 @@ async function postRegistration(baseUrl, requestData) {
   });
 }
 
+async function getAccountSummary(baseUrl, accessToken) {
+  return fetch(`${baseUrl}/iamApi/account`, {
+    headers: accessToken ? { Cookie: `accessToken=${accessToken}` } : {},
+  });
+}
+
+async function postAccountTier(baseUrl, accessToken, tier) {
+  return fetch(`${baseUrl}/iamApi/account/tier`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(accessToken ? { Cookie: `accessToken=${accessToken}` } : {}),
+    },
+    body: JSON.stringify({ tier }),
+  });
+}
+
 test('accepts the Playwright account only with its matching password', async (t) => {
   const baseUrl = await startTestServer(t);
   const response = await postLogin(baseUrl, 'playwright@a.com', 'Playwright123!');
@@ -57,6 +74,27 @@ test('accepts the Playwright account only with its matching password', async (t)
   assert.match(accessTokenCookie, /HttpOnly/i);
   assert.match(accessTokenCookie, /Secure/i);
   assert.match(accessTokenCookie, /SameSite=None/i);
+});
+
+test('allows the Playwright proxy to issue a local HTTP-compatible HttpOnly cookie', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const response = await fetch(`${baseUrl}/iamApi/login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'X-E2E-Insecure-Cookie': 'true',
+    },
+    body: new URLSearchParams({
+      username: 'playwright@a.com',
+      password: 'Playwright123!',
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  const accessTokenCookie = response.headers.get('set-cookie');
+  assert.match(accessTokenCookie, /HttpOnly/i);
+  assert.doesNotMatch(accessTokenCookie, /Secure/i);
+  assert.match(accessTokenCookie, /SameSite=Lax/i);
 });
 
 test('expires the access token cookie when logging out', async (t) => {
@@ -165,6 +203,107 @@ test('returns a successful login response with a blank refresh token when config
 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { refreshToken: '  ' });
+});
+
+test('matches protected API scenarios by the access-token cookie', async (t) => {
+  const mockData = {
+    'iamApi/sessionStatus': {
+      requestMethod: 'GET',
+      dataType: 'json',
+      scenarios: [
+        {
+          description: 'authenticated session',
+          trigger: { cookies: { accessToken: 'valid-access-token' } },
+          response: { status: 200, responseData: { status: 'active' } },
+        },
+        {
+          description: 'unauthenticated session',
+          trigger: {},
+          response: { status: 401, responseData: { errorCode: 0 } },
+        },
+      ],
+    },
+  };
+  const baseUrl = await startTestServer(t, undefined, mockData);
+
+  const authenticated = await fetch(`${baseUrl}/iamApi/sessionStatus`, {
+    headers: { Cookie: 'accessToken=valid-access-token' },
+  });
+  const unauthenticated = await fetch(`${baseUrl}/iamApi/sessionStatus`);
+
+  assert.equal(authenticated.status, 200);
+  assert.deepEqual(await authenticated.json(), { status: 'active' });
+  assert.equal(unauthenticated.status, 401);
+  assert.deepEqual(await unauthenticated.json(), { errorCode: 0 });
+});
+
+test('requires a valid access-token cookie for the simulated session status', async (t) => {
+  const baseUrl = await startTestServer(t);
+
+  const validSession = await fetch(`${baseUrl}/iamApi/sessionStatus`, {
+    headers: { Cookie: 'accessToken=playwright-test-access-token' },
+  });
+  const expiredSession = await fetch(`${baseUrl}/iamApi/sessionStatus`, {
+    headers: { Cookie: 'accessToken=stale-access-token' },
+  });
+  const missingSession = await fetch(`${baseUrl}/iamApi/sessionStatus`);
+
+  assert.equal(validSession.status, 200);
+  assert.deepEqual(await validSession.json(), { status: 'active' });
+  assert.equal(validSession.headers.get('cache-control'), 'no-store');
+  assert.equal(expiredSession.status, 401);
+  assert.equal(expiredSession.headers.get('cache-control'), 'no-store');
+  assert.equal(missingSession.status, 401);
+});
+
+test('returns account summary for each supported role and requires a session', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const roles = [
+    ['owner-access-token', 'owner'],
+    ['manager-access-token', 'manager'],
+    ['employee-access-token', 'employee'],
+    ['webadmin-access-token', 'webAdministrator'],
+  ];
+
+  for (const [accessToken, role] of roles) {
+    const response = await getAccountSummary(baseUrl, accessToken);
+    const account = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(account.role, role);
+    assert.equal(account.annualProposalAllowance, 200);
+    assert.equal(account.annualProposalsUsed, 12);
+    assert.equal(account.subscriptionAnniversary, '2027-03-01');
+  }
+
+  const unauthenticated = await getAccountSummary(baseUrl);
+  assert.equal(unauthenticated.status, 401);
+});
+
+test('allows Owner and Web Administrator tier changes but denies Manager and Employee', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const allowed = [
+    ['owner-access-token', 'owner'],
+    ['webadmin-access-token', 'webAdministrator'],
+  ];
+
+  for (const [accessToken, role] of allowed) {
+    const response = await postAccountTier(baseUrl, accessToken, 'medium');
+    const account = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(account.role, role);
+    assert.equal(account.tier, 'medium');
+    assert.equal(account.annualProposalAllowance, 500);
+  }
+
+  for (const accessToken of ['manager-access-token', 'employee-access-token']) {
+    const response = await postAccountTier(baseUrl, accessToken, 'medium');
+    assert.equal(response.status, 403);
+  }
+
+  const unauthenticated = await postAccountTier(baseUrl, undefined, 'medium');
+  assert.equal(unauthenticated.status, 401);
 });
 
 test('returns the configured forbidden response for the Playwright access-denied scenario', async (t) => {

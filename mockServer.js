@@ -10,10 +10,18 @@ function loadMockData() {
   return JSON.parse(fs.readFileSync(path.join(__dirname, 'mockServerData.json'), 'utf-8'));
 }
 
+function getCookieValue(cookieHeader, name) {
+  const cookie = (cookieHeader || '').split(';').map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`));
+
+  return cookie?.slice(name.length + 1);
+}
+
 function createApp(mockData = loadMockData(), logger = console) {
   const app = express();
   app.use((req, res, next) => {
     res.setHeader('X-Conversation-ID', randomUUID());
+    res.setHeader('Cache-Control', 'no-store');
     next();
   });
   app.use(cors({
@@ -56,29 +64,43 @@ function createApp(mockData = loadMockData(), logger = console) {
     logger.log(`📥 requestData = ${JSON.stringify(loggedRequestData, null, 2)}`);
 
     const scenario = config.scenarios.find((candidate) => {
-      if (candidate.trigger.params) {
-        return Object.entries(candidate.trigger.params).every(
+      const trigger = candidate.trigger || {};
+      const paramsMatch = trigger.params
+        ? Object.entries(trigger.params).every(
           ([paramName, paramValue]) => requestData[paramName] === paramValue
-        );
-      }
+        )
+        : trigger.paramName
+          ? requestData[trigger.paramName] === trigger.paramValue
+          : true;
+      const cookiesMatch = trigger.cookies
+        ? Object.entries(trigger.cookies).every(
+          ([name, value]) => getCookieValue(req.headers.cookie, name) === value
+        )
+        : true;
 
-      return requestData[candidate.trigger.paramName] === candidate.trigger.paramValue;
+      return paramsMatch && cookiesMatch;
     });
 
     if (scenario) {
-      const matchedParams = scenario.trigger.params
-        ? Object.keys(scenario.trigger.params).join(', ')
-        : `${scenario.trigger.paramName}=${scenario.trigger.paramValue}`;
+      const trigger = scenario.trigger || {};
+      const matchedParams = trigger.params
+        ? Object.keys(trigger.params).join(', ')
+        : trigger.paramName
+          ? `${trigger.paramName}=${trigger.paramValue}`
+          : trigger.cookies
+            ? `cookies=${Object.keys(trigger.cookies).join(', ')}`
+            : scenario.description;
       logger.log(`✅ Scenario matched: ${matchedParams}`);
       if (scenario.response.headers) {
         res.set(scenario.response.headers);
       }
       if (scenario.response.accessToken) {
         const { name, value, clear, ...configuredOptions } = scenario.response.accessToken;
+        const insecureE2eCookie = req.get('x-e2e-insecure-cookie') === 'true';
         const cookieOptions = {
           httpOnly: true,
-          secure: true,
-          sameSite: 'none',
+          secure: !insecureE2eCookie,
+          sameSite: insecureE2eCookie ? 'lax' : 'none',
           path: '/',
           ...configuredOptions,
         };
