@@ -1299,6 +1299,254 @@
       }
     ]
   },
+  "iamApi/clients": {
+    "requestMethod": "GET",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Lists populated client data",
+        "trigger": { "cookies": { "accessToken": "owner-access-token" } },
+        "response": {
+          "status": 200,
+          "responseData": [
+            { "id": "client-1", "name": "Harbor Construction", "email": "office@harbor.example", "phone": "2125550101", "address": "100 Harbor Way" },
+            { "id": "client-2", "name": "Northside Homes", "email": "projects@northside.example", "phone": "2125550102", "address": "25 North Street" }
+          ]
+        }
+      },
+      {
+        "description": "Lists client data for additional authenticated roles",
+        "trigger": { "cookies": { "accessToken": "employee-access-token" } },
+        "response": {
+          "status": 200,
+          "responseData": [
+            { "id": "client-1", "name": "Harbor Construction", "email": "office@harbor.example", "phone": "2125550101", "address": "100 Harbor Way" }
+          ]
+        }
+      },
+      {
+        "description": "Listing clients requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/clients/create": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Creates a client",
+        "trigger": { "params": { "name": "Riverstone Builders" } },
+        "response": {
+          "status": 200,
+          "responseData": { "id": "client-3", "name": "Riverstone Builders", "email": "hello@riverstone.example", "phone": "2125550103", "address": "300 River Road" }
+        }
+      },
+      {
+        "description": "Rejects a duplicate client",
+        "trigger": { "params": { "name": "Harbor Construction" } },
+        "response": { "status": 409, "responseData": { "errorCode": 3, "message": "Client already exists" } }
+      },
+      {
+        "description": "Simulates a client server error",
+        "trigger": { "params": { "name": "Server Error" } },
+        "response": { "status": 500, "responseData": { "errorCode": 1, "message": "Server unavailable" } }
+      },
+      {
+        "description": "Creating a client requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/clients/update": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Updates a client",
+        "trigger": { "params": { "id": "client-1" } },
+        "response": { "status": 200, "responseData": { "id": "client-1", "name": "Harbor Renovation", "email": "office@harbor.example", "phone": "2125550101", "address": "100 Harbor Way" } }
+      },
+      {
+        "description": "Updating a client requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/clients/remove": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Owner removes a client",
+        "trigger": { "cookies": { "accessToken": "owner-access-token" }, "params": { "id": "client-2" } },
+        "response": { "status": 200, "responseData": { "removed": true } }
+      },
+      {
+        "description": "Employee cannot remove a client",
+        "trigger": { "cookies": { "accessToken": "employee-access-token" } },
+        "response": { "status": 403, "responseData": { "errorCode": 2 } }
+      },
+      {
+        "description": "Removing a client requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/folders": {
+    "requestMethod": "GET",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Lists proposal folders",
+        "trigger": { "cookies": { "accessToken": "owner-access-token" } },
+        "response": {
+          "status": 200,
+          "responseData": [
+            { "id": "folder-1", "name": "Harbor Construction proposals", "parentId": null, "clientId": "client-1" },
+            { "id": "folder-2", "name": "Active", "parentId": "folder-1", "clientId": "client-1" }
+          ]
+        }
+      },
+      {
+        "description": "Listing folders requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/folders/create": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Creates a folder",
+        "trigger": { "params": { "name": "Active proposals" } },
+        "response": { "status": 200, "responseData": { "id": "folder-3", "name": "Active proposals", "parentId": null } }
+      },
+      {
+        "description": "Rejects a duplicate folder",
+        "trigger": { "params": { "name": "Harbor Construction proposals" } },
+        "response": { "status": 409, "responseData": { "errorCode": 3 } }
+      },
+      {
+        "description": "Creating a folder requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/folders/update": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Renames a folder",
+        "trigger": { "params": { "id": "folder-2" } },
+        "response": { "status": 200, "responseData": { "id": "folder-2", "name": "Awaiting approval", "parentId": "folder-1", "clientId": "client-1" } }
+      },
+      {
+        "description": "Renaming a folder requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/folders/move": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Moves a folder",
+        "trigger": { "params": { "id": "folder-2" } },
+        "response": { "status": 200, "responseData": { "id": "folder-2", "name": "Active", "parentId": null, "clientId": "client-1" } }
+      },
+      {
+        "description": "Moving a folder requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/folders/remove": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Owner removes a folder",
+        "trigger": { "cookies": { "accessToken": "owner-access-token" }, "params": { "id": "folder-2" } },
+        "response": { "status": 200, "responseData": { "removed": true } }
+      },
+      {
+        "description": "Employee cannot remove folders",
+        "trigger": { "cookies": { "accessToken": "employee-access-token" } },
+        "response": { "status": 403, "responseData": { "errorCode": 2 } }
+      },
+      {
+        "description": "Removing a folder requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/proposals": {
+    "requestMethod": "GET",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Lists proposal summaries",
+        "trigger": { "cookies": { "accessToken": "owner-access-token" } },
+        "response": {
+          "status": 200,
+          "responseData": [
+            { "id": "proposal-1", "title": "Harbor roof repair", "folderId": "folder-1", "clientId": "client-1", "ownerId": "employee-1" },
+            { "id": "proposal-2", "title": "Northside kitchen", "folderId": null, "clientId": "client-2", "ownerId": "employee-2" }
+          ]
+        }
+      },
+      {
+        "description": "Listing proposals requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/proposals/assign": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Assigns a proposal to a client and directory",
+        "trigger": { "params": { "id": "proposal-2", "clientId": "client-1" } },
+        "response": { "status": 200, "responseData": { "id": "proposal-2", "title": "Northside kitchen", "folderId": "folder-1", "clientId": "client-1", "ownerId": "employee-2" } }
+      },
+      {
+        "description": "Assigning a proposal requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/proposals/move": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Moves a proposal between folders",
+        "trigger": { "params": { "id": "proposal-1" } },
+        "response": { "status": 200, "responseData": { "id": "proposal-1", "title": "Harbor roof repair", "folderId": "folder-2", "clientId": "client-1", "ownerId": "employee-1" } }
+      },
+      {
+        "description": "Moving a proposal requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
   "iamApi/sessionStatus": {
     "requestMethod": "GET",
     "dataType": "json",

@@ -91,6 +91,23 @@ async function postAccountAdditionalCost(baseUrl, action, accessToken, requestDa
   });
 }
 
+async function getStep4Resource(baseUrl, resource, accessToken) {
+  return fetch(`${baseUrl}/iamApi/${resource}`, {
+    headers: accessToken ? { Cookie: `accessToken=${accessToken}` } : {},
+  });
+}
+
+async function postStep4Resource(baseUrl, resource, action, accessToken, requestData = {}) {
+  return fetch(`${baseUrl}/iamApi/${resource}/${action}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(accessToken ? { Cookie: `accessToken=${accessToken}` } : {}),
+    },
+    body: JSON.stringify(requestData),
+  });
+}
+
 test('accepts the Playwright account only with its matching password', async (t) => {
   const baseUrl = await startTestServer(t);
   const response = await postLogin(baseUrl, 'playwright@a.com', 'Playwright123!');
@@ -571,6 +588,59 @@ test('returns account additional-cost validation, server-error, and unauthentica
     value: 5,
   });
   assert.equal(unauthenticated.status, 401);
+});
+
+test('returns Step 4 client and folder structure scenarios', async (t) => {
+  const baseUrl = await startTestServer(t);
+
+  const clients = await getStep4Resource(baseUrl, 'clients', 'owner-access-token');
+  assert.equal(clients.status, 200);
+  assert.equal((await clients.json()).length, 2);
+
+  const folders = await getStep4Resource(baseUrl, 'folders', 'owner-access-token');
+  assert.equal(folders.status, 200);
+  assert.equal((await folders.json()).length, 2);
+
+  const proposals = await getStep4Resource(baseUrl, 'proposals', 'owner-access-token');
+  assert.equal(proposals.status, 200);
+  assert.equal((await proposals.json()).length, 2);
+
+  const unauthenticated = await getStep4Resource(baseUrl, 'clients');
+  assert.equal(unauthenticated.status, 401);
+});
+
+test('covers Step 4 client, folder, and proposal mutations', async (t) => {
+  const baseUrl = await startTestServer(t);
+
+  const created = await postStep4Resource(baseUrl, 'clients', 'create', 'owner-access-token', {
+    name: 'Riverstone Builders',
+  });
+  assert.equal(created.status, 200);
+  assert.equal((await created.json()).name, 'Riverstone Builders');
+
+  const duplicate = await postStep4Resource(baseUrl, 'clients', 'create', 'owner-access-token', {
+    name: 'Harbor Construction',
+  });
+  assert.equal(duplicate.status, 409);
+
+  const movedFolder = await postStep4Resource(baseUrl, 'folders', 'move', 'owner-access-token', {
+    id: 'folder-2',
+    parentId: null,
+  });
+  assert.equal(movedFolder.status, 200);
+  assert.equal((await movedFolder.json()).parentId, null);
+
+  const assigned = await postStep4Resource(baseUrl, 'proposals', 'assign', 'owner-access-token', {
+    id: 'proposal-2',
+    clientId: 'client-1',
+  });
+  assert.equal(assigned.status, 200);
+  assert.equal((await assigned.json()).clientId, 'client-1');
+
+  const employeeRemoval = await postStep4Resource(baseUrl, 'clients', 'remove', 'employee-access-token', {
+    id: 'client-1',
+  });
+  assert.equal(employeeRemoval.status, 403);
 });
 
 test('returns the configured forbidden response for the Playwright access-denied scenario', async (t) => {
