@@ -64,6 +64,9 @@ function createApp(mockData = loadMockData(), logger = console) {
         ? Object.keys(scenario.trigger.params).join(', ')
         : `${scenario.trigger.paramName}=${scenario.trigger.paramValue}`;
       logger.log(`✅ Scenario matched: ${matchedParams}`);
+      if (scenario.response.headers) {
+        res.set(scenario.response.headers);
+      }
       if (scenario.response.accessToken) {
         const { name, value, clear, ...configuredOptions } = scenario.response.accessToken;
         const cookieOptions = {

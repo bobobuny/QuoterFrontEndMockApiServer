@@ -3,8 +3,8 @@ const { once } = require('node:events');
 const test = require('node:test');
 const { createApp } = require('../mockServer');
 
-async function startTestServer(t, logger = { log() {} }) {
-  const server = createApp(undefined, logger).listen(0, '127.0.0.1');
+async function startTestServer(t, logger = { log() {} }, mockData) {
+  const server = createApp(mockData, logger).listen(0, '127.0.0.1');
   await once(server, 'listening');
 
   t.after(() => new Promise((resolve, reject) => {
@@ -102,6 +102,74 @@ test('returns 404 when no login scenario matches', async (t) => {
 
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: 'No matching scenario' });
+});
+
+test('passes configured response headers through for success and error scenarios', async (t) => {
+  const mockData = {
+    'test/response-contract': {
+      requestMethod: 'GET',
+      dataType: 'json',
+      scenarios: [
+        {
+          description: 'successful response',
+          trigger: { paramName: 'case', paramValue: 'success' },
+          response: {
+            status: 200,
+            responseData: { result: 'ok' },
+            headers: { 'X-Conversation-ID': 'success-conversation' },
+          },
+        },
+        {
+          description: 'error response',
+          trigger: { paramName: 'case', paramValue: 'failure' },
+          response: {
+            status: 500,
+            responseData: { errorCode: 1 },
+            headers: { 'X-Conversation-ID': 'failure-conversation' },
+          },
+        },
+      ],
+    },
+  };
+  const baseUrl = await startTestServer(t, undefined, mockData);
+
+  const success = await fetch(`${baseUrl}/test/response-contract?case=success`);
+  assert.equal(success.status, 200);
+  assert.deepEqual(await success.json(), { result: 'ok' });
+  assert.equal(success.headers.get('x-conversation-id'), 'success-conversation');
+
+  const failure = await fetch(`${baseUrl}/test/response-contract?case=failure`);
+  assert.equal(failure.status, 500);
+  assert.deepEqual(await failure.json(), { errorCode: 1 });
+  assert.equal(failure.headers.get('x-conversation-id'), 'failure-conversation');
+});
+
+test('parses multipart form data and matches every configured request parameter', async (t) => {
+  const mockData = {
+    'test/template-upload': {
+      requestMethod: 'POST',
+      dataType: 'formdata',
+      scenarios: [
+        {
+          description: 'template upload request',
+          trigger: { params: { username: 'template-editor', action: 'upload' } },
+          response: { status: 201, responseData: { uploaded: true } },
+        },
+      ],
+    },
+  };
+  const baseUrl = await startTestServer(t, undefined, mockData);
+  const formData = new FormData();
+  formData.set('username', 'template-editor');
+  formData.set('action', 'upload');
+
+  const response = await fetch(`${baseUrl}/test/template-upload`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), { uploaded: true });
 });
 
 test('continues to parse JSON registration requests', async (t) => {
