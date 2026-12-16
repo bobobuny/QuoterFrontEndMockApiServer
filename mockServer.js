@@ -19,6 +19,21 @@ function getCookieValue(cookieHeader, name) {
 
 function createApp(mockData = loadMockData(), logger = console) {
   const app = express();
+  const proposalState = new Map();
+  const createdProposals = new Set();
+  const removedProposals = new Set();
+  for (const config of Object.values(mockData)) {
+    for (const scenario of config.scenarios) {
+      const state = scenario.response.state;
+      if (state?.operation !== 'read' || proposalState.has(state.key)) continue;
+      const data = scenario.response.responseData;
+      const proposal = Array.isArray(data) ? data.find((item) => item.id === state.key) : data;
+      if (!proposal || proposal.id !== state.key) {
+        throw new Error(`Missing initial proposal state for ${state.key}`);
+      }
+      proposalState.set(state.key, structuredClone(proposal));
+    }
+  }
   app.use((req, res, next) => {
     res.setHeader('X-Conversation-ID', randomUUID());
     res.setHeader('Cache-Control', 'no-store');
@@ -110,6 +125,107 @@ function createApp(mockData = loadMockData(), logger = console) {
         } else {
           res.cookie(name, value, cookieOptions);
         }
+      }
+      const state = scenario.response.state;
+      if (state) {
+        if (state.operation === 'summaryList') {
+          const summaries = scenario.response.responseData;
+          const ids = new Set(summaries.map((item) => item.id));
+          const created = [...createdProposals]
+            .filter((id) => !ids.has(id))
+            .map((id) => proposalState.get(id));
+          const result = [...created, ...summaries]
+            .filter((item) => item && !removedProposals.has(item.id))
+            .map((item) => {
+              const proposal = proposalState.get(item.id);
+              return proposal
+                ? { id: proposal.id, title: proposal.title, folderId: proposal.folderId, clientId: proposal.clientId, ownerId: proposal.ownerId }
+                : item;
+            });
+          return res.status(scenario.response.status).json(result);
+        }
+        if (state.operation === 'create') {
+          if (!requestData.title || !requestData.date || !requestData.clientId || !requestData.folderId) {
+            return res.status(400).json({ errorCode: 2 });
+          }
+          const baseId = scenario.response.responseData.id;
+          let id = baseId;
+          for (let suffix = 2; createdProposals.has(id); suffix++) id = `${baseId}-${suffix}`;
+          const proposal = { ...scenario.response.responseData, id,
+            title: requestData.title, date: requestData.date,
+            clientId: requestData.clientId, folderId: requestData.folderId };
+          proposalState.set(proposal.id, proposal);
+          createdProposals.add(proposal.id);
+          removedProposals.delete(proposal.id);
+          return res.status(scenario.response.status).json(proposal);
+        }
+        let summaryProposal;
+        if (['summaryRead', 'summaryMetadata', 'summaryComposition', 'summaryRemove'].includes(state.operation)) {
+          const token = getCookieValue(req.headers.cookie, 'accessToken');
+          const summaryScenario = mockData['iamApi/proposals'].scenarios.find(
+            (item) => item.trigger?.cookies?.accessToken === token
+          );
+          const id = state.operation === 'summaryComposition' ? requestData.proposalId : requestData.id;
+          const summary = summaryScenario?.response.responseData.find((item) => item.id === id) ??
+            (createdProposals.has(id) ? proposalState.get(id) : undefined);
+          if (!summary || removedProposals.has(id)) {
+            return res.status(404).json({ errorCode: 2 });
+          }
+          if (token === 'employee-access-token' && summary.ownerId !== 'employee-1') {
+            return res.status(403).json({ errorCode: 2 });
+          }
+          summaryProposal = proposalState.get(summary.id);
+          if (!summaryProposal) {
+            summaryProposal = { ...summary, date: state.date, details: [], scopes: [] };
+            proposalState.set(summary.id, summaryProposal);
+          }
+          if (state.operation === 'summaryRead') {
+            return res.status(scenario.response.status).json(summaryProposal);
+          }
+          if (state.operation === 'summaryRemove') {
+            proposalState.delete(summary.id);
+            createdProposals.delete(summary.id);
+            removedProposals.add(summary.id);
+            return res.status(scenario.response.status).json({ removed: true });
+          }
+          if (state.operation === 'summaryComposition' && requestData.editScope !== 'proposal') {
+            return res.status(400).json({ errorCode: 2, message: 'Choose This proposal only for this mock proposal.' });
+          }
+        }
+        if (state.operation === 'remove') {
+          if (!proposalState.has(state.key)) return res.status(404).json({ errorCode: 2 });
+          proposalState.delete(state.key);
+          createdProposals.delete(state.key);
+          removedProposals.add(state.key);
+          return res.status(scenario.response.status).json({ removed: true });
+        }
+        const proposal = summaryProposal ?? proposalState.get(state.key);
+        if (!proposal) return res.status(404).json({ errorCode: 2 });
+        if (getCookieValue(req.headers.cookie, 'accessToken') === 'employee-access-token' && proposal.ownerId !== 'employee-1') {
+          return res.status(403).json({ errorCode: 2 });
+        }
+        if (state.operation === 'read') {
+          const data = scenario.response.responseData;
+          const result = Array.isArray(data)
+            ? data.map((item) => item.id === state.key ? proposal : item)
+            : proposal;
+          return res.status(scenario.response.status).json(result);
+        }
+        if (state.operation === 'composition' || state.operation === 'summaryComposition') {
+          if ((requestData.details !== undefined && !Array.isArray(requestData.details)) || !Array.isArray(requestData.scopes)) {
+            return res.status(400).json({ errorCode: 2 });
+          }
+          proposal.details = structuredClone(requestData.details ?? []);
+          proposal.scopes = structuredClone(requestData.scopes);
+        } else if (state.operation === 'metadata' || state.operation === 'summaryMetadata') {
+          if (!requestData.title || !requestData.date || !requestData.clientId || !requestData.folderId) {
+            return res.status(400).json({ errorCode: 2 });
+          }
+          for (const key of ['title', 'date', 'clientId', 'folderId']) proposal[key] = requestData[key];
+        } else {
+          throw new Error(`Unknown proposal state operation: ${state.operation}`);
+        }
+        return res.status(scenario.response.status).json(proposal);
       }
       res.status(scenario.response.status).json(scenario.response.responseData);
     } else {
