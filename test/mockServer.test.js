@@ -599,11 +599,18 @@ test('returns Step 4 client and folder structure scenarios', async (t) => {
 
   const folders = await getStep4Resource(baseUrl, 'folders', 'owner-access-token');
   assert.equal(folders.status, 200);
-  assert.equal((await folders.json()).length, 2);
+  const ownerFolders = await folders.json();
+  assert.equal(ownerFolders.length, 102);
+  const ownerHarborFolders = ownerFolders.filter((folder) => folder.id.startsWith('harbor-folder-'));
+  assert.equal(ownerHarborFolders.length, 100);
+  assert.ok(ownerHarborFolders.every((folder) => folder.parentId === 'folder-1'));
+  assert.equal(new Set(ownerFolders.map((folder) => folder.id)).size, ownerFolders.length);
 
   const proposals = await getStep4Resource(baseUrl, 'proposals', 'owner-access-token');
   assert.equal(proposals.status, 200);
-  assert.equal((await proposals.json()).length, 2);
+  const ownerProposals = await proposals.json();
+  assert.equal(ownerProposals.length, 102);
+  assert.equal(ownerProposals.filter((proposal) => proposal.folderId === 'folder-1').length, 101);
 
   const managerClientsResponse = await getStep4Resource(baseUrl, 'clients', 'manager-access-token');
   assert.equal(managerClientsResponse.status, 200);
@@ -614,7 +621,9 @@ test('returns Step 4 client and folder structure scenarios', async (t) => {
   const managerFoldersResponse = await getStep4Resource(baseUrl, 'folders', 'manager-access-token');
   assert.equal(managerFoldersResponse.status, 200);
   const managerFolders = await managerFoldersResponse.json();
-  assert.equal(managerFolders.length, 100);
+  assert.equal(managerFolders.length, 200);
+  assert.deepEqual(managerFolders.filter((folder) => folder.id.startsWith('harbor-folder-')), ownerHarborFolders);
+  assert.equal(new Set(managerFolders.map((folder) => folder.id)).size, managerFolders.length);
   const foldersById = new Map(managerFolders.map((folder) => [folder.id, folder]));
   assert.equal(foldersById.get('folder-2').parentId, 'folder-1');
   assert.equal(foldersById.get('folder-4').parentId, 'folder-3');
@@ -623,6 +632,9 @@ test('returns Step 4 client and folder structure scenarios', async (t) => {
   for (const resource of ['proposals']) {
     const managerResponse = await getStep4Resource(baseUrl, resource, 'manager-access-token');
     assert.equal(managerResponse.status, 200, `Manager can load ${resource}`);
+    const managerProposals = await managerResponse.json();
+    assert.deepEqual(managerProposals, ownerProposals);
+    assert.equal(new Set(managerProposals.map((proposal) => proposal.id)).size, managerProposals.length);
   }
 
   const unauthenticated = await getStep4Resource(baseUrl, 'clients');
