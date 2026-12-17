@@ -108,6 +108,37 @@ async function postStep4Resource(baseUrl, resource, action, accessToken, request
   });
 }
 
+test('root detail management persists edits and protects management endpoints', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const owner = 'owner-access-token';
+  const employee = 'employee-access-token';
+  const list = await getStep4Resource(baseUrl, 'details/management', owner);
+  const [detail] = await list.json();
+  assert.equal(list.status, 200);
+  assert.equal(detail.id, 'root-detail-1');
+  const bad = await postStep4Resource(baseUrl, 'details/management', 'update', owner, { ...detail, name: ' ' });
+  assert.equal(bad.status, 400);
+  const missing = await postStep4Resource(baseUrl, 'details/management', 'update', owner, { ...detail, id: 'missing' });
+  assert.equal(missing.status, 404);
+  const forbidden = await postStep4Resource(baseUrl, 'details/management', 'update', employee, detail);
+  assert.equal(forbidden.status, 403);
+  assert.equal((await getStep4Resource(baseUrl, 'details/management', employee)).status, 403);
+  assert.equal((await getStep4Resource(baseUrl, 'details/management')).status, 401);
+  const updated = { ...detail, name: 'Final cleanup', notes: 'Remove debris.' };
+  const response = await postStep4Resource(baseUrl, 'details/management', 'update', owner, updated);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), updated);
+  const employeeCatalog = await getStep4Resource(baseUrl, 'details', employee);
+  assert.equal(employeeCatalog.status, 200);
+  assert.deepEqual(await employeeCatalog.json(), [updated]);
+  for (const token of ['manager-access-token', 'webadmin-access-token']) {
+    const managed = await getStep4Resource(baseUrl, 'details/management', token);
+    assert.equal(managed.status, 200);
+    assert.deepEqual(await managed.json(), [updated]);
+    assert.equal((await postStep4Resource(baseUrl, 'details/management', 'update', token, updated)).status, 200);
+  }
+});
+
 test('accepts the Playwright account only with its matching password', async (t) => {
   const baseUrl = await startTestServer(t);
   const response = await postLogin(baseUrl, 'playwright@a.com', 'Playwright123!');
@@ -513,7 +544,7 @@ test('lists account additional costs for every role and requires a session', asy
     const costs = await response.json();
 
     assert.equal(response.status, 200);
-    assert.deepEqual(costs.map(({ kind }) => kind), ['dollar', 'percentage']);
+    assert.deepEqual(costs, []);
   }
 
   const unauthenticated = await fetch(`${baseUrl}/iamApi/account/additionalCosts`);
@@ -553,15 +584,15 @@ test('creates, updates, disables, and removes account additional costs', async (
   assert.deepEqual(await removed.json(), { removed: true });
 
   const employeeUpdate = await postAccountAdditionalCost(baseUrl, 'update', 'employee-access-token', {
-    id: 'account-cost-1',
-    name: 'Delivery',
+    id: 'account-cost-4',
+    name: 'Sample cost',
     kind: 'dollar',
     value: 25,
     enabled: false,
   });
   assert.equal(employeeUpdate.status, 200);
   const employeeRemoval = await postAccountAdditionalCost(baseUrl, 'remove', 'employee-access-token', {
-    id: 'account-cost-1',
+    id: 'account-cost-4',
   });
   assert.equal(employeeRemoval.status, 403);
 });
@@ -755,6 +786,16 @@ test('returns Step 5 proposal-authoring and Scope composition scenarios', async 
   assert.equal(proposalOnly.status, 200);
   assert.equal((await proposalOnly.json()).scopes[0].sourceId, 'scope-2');
 
+  const pricingError = await postStep4Resource(baseUrl, 'proposals', 'composition', 'owner-access-token', {
+    proposalId: 'proposal-pricing-error',
+    editScope: 'proposal',
+    details: [],
+    scopes: [],
+    additionalCosts: [],
+  });
+  assert.equal(pricingError.status, 500);
+  assert.ok(pricingError.headers.get('x-conversation-id'));
+
   const shared = await postStep4Resource(baseUrl, 'proposals', 'composition', 'owner-access-token', {
     proposalId: 'proposal-new',
     editScope: 'shared',
@@ -781,6 +822,103 @@ test('returns Step 5 proposal-authoring and Scope composition scenarios', async 
 
   const unauthenticated = await getStep4Resource(baseUrl, 'proposals/authoring');
   assert.equal(unauthenticated.status, 401);
+});
+
+test('protects Scope management reads and persists authorized Scope and scopeDetail updates', async (t) => {
+  const baseUrl = await startTestServer(t);
+  const managementUrl = 'scopes/management';
+  const original = await getStep4Resource(baseUrl, managementUrl, 'owner-access-token');
+  assert.equal(original.status, 200);
+  const originalScopes = await original.json();
+  assert.equal(originalScopes.length, 2);
+  assert.equal(originalScopes[0].details[0].name, 'Shingles');
+  assert.equal(originalScopes[0].details.length, 5);
+  assert.equal(originalScopes[0].scopes.length, 5);
+  for (const child of originalScopes[0].scopes) {
+    assert.equal(child.scopes.length, 5);
+    assert.equal(child.details.length, 5);
+  }
+  assert.ok(original.headers.get('x-conversation-id'));
+
+  for (const token of ['manager-access-token', 'webadmin-access-token']) {
+    const response = await getStep4Resource(baseUrl, managementUrl, token);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).length, 2);
+    const update = await postStep4Resource(
+      baseUrl,
+      managementUrl,
+      'update',
+      token,
+      { ...originalScopes[0], name: `Reviewed by ${token}` },
+    );
+    assert.equal(update.status, 200);
+  }
+
+  const employeeManagementRead = await getStep4Resource(baseUrl, managementUrl, 'employee-access-token');
+  assert.equal(employeeManagementRead.status, 403);
+  assert.ok(employeeManagementRead.headers.get('x-conversation-id'));
+  const employeeProposalCatalogRead = await getStep4Resource(baseUrl, 'scopes', 'employee-access-token');
+  assert.equal(employeeProposalCatalogRead.status, 200);
+  assert.equal((await employeeProposalCatalogRead.json())[0].id, 'scope-1');
+
+  const updatedScope = {
+    ...originalScopes[0],
+    name: 'Roofing and shingle replacement',
+    details: originalScopes[0].details.map((detail) => detail.id === 'detail-1'
+      ? { ...detail, notes: 'Use algae-resistant shingles.' }
+      : detail),
+    scopes: originalScopes[0].scopes.map((child, index) => index === 0
+      ? { ...child, scopes: child.scopes.map((grandchild, childIndex) => childIndex === 0
+        ? { ...grandchild, name: 'Protect all landscaping' }
+        : grandchild) }
+      : child),
+  };
+  const updated = await postStep4Resource(
+    baseUrl,
+    managementUrl,
+    'update',
+    'owner-access-token',
+    updatedScope,
+  );
+  assert.equal(updated.status, 200);
+  assert.deepEqual(await updated.json(), updatedScope);
+  assert.ok(updated.headers.get('x-conversation-id'));
+
+  const persistedManagement = await getStep4Resource(baseUrl, managementUrl, 'owner-access-token');
+  assert.deepEqual((await persistedManagement.json())[0], updatedScope);
+  const persistedProposalCatalog = await getStep4Resource(baseUrl, 'scopes', 'owner-access-token');
+  assert.deepEqual((await persistedProposalCatalog.json())[0], updatedScope);
+
+  const employeeUpdate = await postStep4Resource(
+    baseUrl,
+    managementUrl,
+    'update',
+    'employee-access-token',
+    { ...updatedScope, name: 'Forbidden update' },
+  );
+  assert.equal(employeeUpdate.status, 403);
+  assert.ok(employeeUpdate.headers.get('x-conversation-id'));
+
+  const invalid = await postStep4Resource(baseUrl, managementUrl, 'update', 'owner-access-token', {
+    ...updatedScope,
+    name: '',
+  });
+  assert.equal(invalid.status, 400);
+  const invalidNested = structuredClone(updatedScope);
+  invalidNested.scopes[0].scopes[0].name = '  ';
+  assert.equal((await postStep4Resource(baseUrl, managementUrl, 'update', 'owner-access-token', invalidNested)).status, 400);
+  invalidNested.scopes[0].scopes[0].name = 'Valid name';
+  invalidNested.scopes[0].details[0].name = '';
+  assert.equal((await postStep4Resource(baseUrl, managementUrl, 'update', 'owner-access-token', invalidNested)).status, 400);
+  const serverError = await postStep4Resource(baseUrl, managementUrl, 'update', 'owner-access-token', {
+    ...updatedScope,
+    id: 'scope-error',
+  });
+  assert.equal(serverError.status, 500);
+  assert.ok(serverError.headers.get('x-conversation-id'));
+
+  assert.equal((await getStep4Resource(baseUrl, managementUrl)).status, 401);
+  assert.equal((await postStep4Resource(baseUrl, managementUrl, 'update', undefined, updatedScope)).status, 401);
 });
 
 test('opens listed and newly created proposals from folders', async (t) => {
@@ -833,15 +971,25 @@ test('persists Harbor proposal details and nested Scopes across reads', async (t
   });
   const original = await (await read()).json();
   original.details[0].notes = 'Updated proposal note';
+  original.details[0].quantity = 2;
+  original.details[0].unitPrice = 125.5;
   original.scopes[2].scopes[0].details[0].name = 'Updated nested detail';
+  original.scopes[2].scopes[0].details[0].quantity = 3;
+  original.scopes[2].scopes[0].details[0].unitPrice = 0.1;
+  original.additionalCosts = [
+    { id: 'proposal-fee-1', name: 'Handling', kind: 'dollar', value: 12.5 },
+    { id: 'proposal-fee-2', name: 'Service', kind: 'percentage', value: 2.5 },
+  ];
   const saved = await postStep4Resource(baseUrl, 'proposals', 'composition', 'owner-access-token', {
     proposalId: original.id,
     editScope: 'proposal',
     details: original.details,
     scopes: original.scopes,
+    additionalCosts: original.additionalCosts,
   });
   assert.equal(saved.status, 200);
   assert.deepEqual(await saved.json(), original);
+  assert.ok(saved.headers.get('x-conversation-id'));
   assert.deepEqual(await (await read()).json(), original);
   const list = await getStep4Resource(baseUrl, 'proposals/authoring', 'manager-access-token');
   assert.deepEqual((await list.json())[0], original);
@@ -852,6 +1000,17 @@ test('persists Harbor proposal details and nested Scopes across reads', async (t
   assert.equal(updated.status, 200);
   assert.equal((await updated.json()).scopes[2].scopes[0].details[0].name, 'Updated nested detail');
   assert.equal((await (await read()).json()).title, 'Updated Harbor proposal');
+
+  const invalid = await postStep4Resource(baseUrl, 'proposals', 'composition', 'owner-access-token', {
+    proposalId: original.id,
+    editScope: 'proposal',
+    details: [],
+    scopes: [],
+    additionalCosts: { invalid: true },
+  });
+  assert.equal(invalid.status, 400);
+  assert.deepEqual((await (await read()).json()).additionalCosts, original.additionalCosts);
+  assert.ok(invalid.headers.get('x-conversation-id'));
 
   const shared = await postStep4Resource(baseUrl, 'proposals', 'composition', 'owner-access-token', {
     proposalId: original.id, editScope: 'shared', details: [], scopes: [],

@@ -17,9 +17,21 @@ function getCookieValue(cookieHeader, name) {
   return cookie?.slice(name.length + 1);
 }
 
+function validManagedScope(scope) {
+  return scope !== null && typeof scope === 'object'
+    && typeof scope.name === 'string' && !!scope.name.trim()
+    && Array.isArray(scope.details)
+    && scope.details.every((detail) => detail !== null && typeof detail === 'object'
+      && typeof detail.name === 'string' && !!detail.name.trim())
+    && (scope.scopes === undefined
+      || (Array.isArray(scope.scopes) && scope.scopes.every(validManagedScope)));
+}
+
 function createApp(mockData = loadMockData(), logger = console) {
   const app = express();
   const proposalState = new Map();
+  const scopeCatalog = new Map();
+  const rootDetailCatalog = new Map();
   const createdProposals = new Set();
   const removedProposals = new Set();
   for (const config of Object.values(mockData)) {
@@ -33,6 +45,18 @@ function createApp(mockData = loadMockData(), logger = console) {
       }
       proposalState.set(state.key, structuredClone(proposal));
     }
+  }
+  const scopeCatalogScenario = mockData['iamApi/scopes/management']?.scenarios.find(
+    (scenario) => scenario.response.status === 200 && Array.isArray(scenario.response.responseData)
+  );
+  for (const scope of scopeCatalogScenario?.response.responseData ?? []) {
+    scopeCatalog.set(scope.id, structuredClone(scope));
+  }
+  const rootDetailScenario = mockData['iamApi/details/management']?.scenarios.find(
+    (scenario) => scenario.response.status === 200 && Array.isArray(scenario.response.responseData)
+  );
+  for (const detail of rootDetailScenario?.response.responseData ?? []) {
+    rootDetailCatalog.set(detail.id, structuredClone(detail));
   }
   app.use((req, res, next) => {
     res.setHeader('X-Conversation-ID', randomUUID());
@@ -128,6 +152,41 @@ function createApp(mockData = loadMockData(), logger = console) {
       }
       const state = scenario.response.state;
       if (state) {
+        if (state.operation === 'rootDetailList') {
+          return res.status(scenario.response.status).json(
+            [...rootDetailCatalog.values()].map((detail) => structuredClone(detail))
+          );
+        }
+        if (state.operation === 'rootDetailUpdate') {
+          const detail = rootDetailCatalog.get(requestData.id);
+          if (!detail) return res.status(404).json({ errorCode: 2 });
+          if (typeof requestData.name !== 'string' || !requestData.name.trim() ||
+              typeof requestData.notes !== 'string') {
+            return res.status(400).json({ errorCode: 2 });
+          }
+          const updated = { ...detail, name: requestData.name, notes: requestData.notes };
+          rootDetailCatalog.set(detail.id, updated);
+          return res.status(scenario.response.status).json(structuredClone(updated));
+        }
+        if (state.operation === 'scopeList') {
+          return res.status(scenario.response.status).json(
+            [...scopeCatalog.values()].map((scope) => structuredClone(scope))
+          );
+        }
+        if (state.operation === 'scopeUpdate') {
+          const scope = scopeCatalog.get(requestData.id);
+          if (!scope) return res.status(404).json({ errorCode: 2 });
+          if (!validManagedScope(requestData)) {
+            return res.status(400).json({ errorCode: 2 });
+          }
+          const updatedScope = {
+            ...scope,
+            ...structuredClone(requestData),
+            details: structuredClone(requestData.details),
+          };
+          scopeCatalog.set(updatedScope.id, updatedScope);
+          return res.status(scenario.response.status).json(structuredClone(updatedScope));
+        }
         if (state.operation === 'summaryList') {
           const summaries = scenario.response.responseData;
           const ids = new Set(summaries.map((item) => item.id));
@@ -212,11 +271,16 @@ function createApp(mockData = loadMockData(), logger = console) {
           return res.status(scenario.response.status).json(result);
         }
         if (state.operation === 'composition' || state.operation === 'summaryComposition') {
-          if ((requestData.details !== undefined && !Array.isArray(requestData.details)) || !Array.isArray(requestData.scopes)) {
+          if ((requestData.details !== undefined && !Array.isArray(requestData.details)) ||
+              (requestData.additionalCosts !== undefined && !Array.isArray(requestData.additionalCosts)) ||
+              !Array.isArray(requestData.scopes)) {
             return res.status(400).json({ errorCode: 2 });
           }
           proposal.details = structuredClone(requestData.details ?? []);
           proposal.scopes = structuredClone(requestData.scopes);
+          if (requestData.additionalCosts !== undefined) {
+            proposal.additionalCosts = structuredClone(requestData.additionalCosts);
+          }
         } else if (state.operation === 'metadata' || state.operation === 'summaryMetadata') {
           if (!requestData.title || !requestData.date || !requestData.clientId || !requestData.folderId) {
             return res.status(400).json({ errorCode: 2 });

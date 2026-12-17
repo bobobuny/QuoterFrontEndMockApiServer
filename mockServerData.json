@@ -1085,10 +1085,7 @@
         "trigger": { "cookies": { "accessToken": "owner-access-token" } },
         "response": {
           "status": 200,
-          "responseData": [
-            { "id": "account-cost-1", "name": "Delivery", "kind": "dollar", "value": 25, "enabled": true },
-            { "id": "account-cost-2", "name": "Platform fee", "kind": "percentage", "value": 5, "enabled": true }
-          ]
+          "responseData": []
         }
       },
       {
@@ -1096,10 +1093,7 @@
         "trigger": { "cookies": { "accessToken": "manager-access-token" } },
         "response": {
           "status": 200,
-          "responseData": [
-            { "id": "account-cost-1", "name": "Delivery", "kind": "dollar", "value": 25, "enabled": true },
-            { "id": "account-cost-2", "name": "Platform fee", "kind": "percentage", "value": 5, "enabled": true }
-          ]
+          "responseData": []
         }
       },
       {
@@ -1107,10 +1101,7 @@
         "trigger": { "cookies": { "accessToken": "employee-access-token" } },
         "response": {
           "status": 200,
-          "responseData": [
-            { "id": "account-cost-1", "name": "Delivery", "kind": "dollar", "value": 25, "enabled": true },
-            { "id": "account-cost-2", "name": "Platform fee", "kind": "percentage", "value": 5, "enabled": true }
-          ]
+          "responseData": []
         }
       },
       {
@@ -1118,10 +1109,7 @@
         "trigger": { "cookies": { "accessToken": "webadmin-access-token" } },
         "response": {
           "status": 200,
-          "responseData": [
-            { "id": "account-cost-1", "name": "Delivery", "kind": "dollar", "value": 25, "enabled": true },
-            { "id": "account-cost-2", "name": "Platform fee", "kind": "percentage", "value": 5, "enabled": true }
-          ]
+          "responseData": []
         }
       },
       {
@@ -1129,10 +1117,7 @@
         "trigger": { "cookies": { "accessToken": "small-at-limit-access-token" } },
         "response": {
           "status": 200,
-          "responseData": [
-            { "id": "account-cost-1", "name": "Delivery", "kind": "dollar", "value": 25, "enabled": true },
-            { "id": "account-cost-2", "name": "Platform fee", "kind": "percentage", "value": 5, "enabled": true }
-          ]
+          "responseData": []
         }
       },
       {
@@ -1244,11 +1229,11 @@
         "description": "Employee updates and disables an account additional cost",
         "trigger": {
           "cookies": { "accessToken": "employee-access-token" },
-          "params": { "id": "account-cost-1", "name": "Delivery", "kind": "dollar", "value": 25, "enabled": false }
+          "params": { "id": "account-cost-4", "name": "Sample cost", "kind": "dollar", "value": 25, "enabled": false }
         },
         "response": {
           "status": 200,
-          "responseData": { "id": "account-cost-1", "name": "Delivery", "kind": "dollar", "value": 25, "enabled": false }
+          "responseData": { "id": "account-cost-4", "name": "Sample cost", "kind": "dollar", "value": 25, "enabled": false }
         }
       },
       {
@@ -4660,6 +4645,14 @@
         }
       },
       {"description":"Saves created proposal composition for Web Administrator","trigger":{"cookies":{"accessToken":"webadmin-access-token"},"params":{"proposalId":"proposal-new","editScope":"proposal"}},"response":{"status":200,"state":{"key":"proposal-new","operation":"composition"}}},
+      {
+        "description": "Simulates a proposal pricing save failure",
+        "trigger": {
+          "cookies": { "accessToken": "owner-access-token" },
+          "params": { "proposalId": "proposal-pricing-error", "editScope": "proposal" }
+        },
+        "response": { "status": 500, "responseData": { "errorCode": 1 } }
+      },
       {"description":"Saves listed proposal composition for owner-access-token","trigger":{"cookies":{"accessToken":"owner-access-token"}},"response":{"status":200,"state":{"operation":"summaryComposition","date":"2026-12-16"}}},
       {"description":"Saves listed proposal composition for manager-access-token","trigger":{"cookies":{"accessToken":"manager-access-token"}},"response":{"status":200,"state":{"operation":"summaryComposition","date":"2026-12-16"}}},
       {"description":"Saves listed proposal composition for employee-access-token","trigger":{"cookies":{"accessToken":"employee-access-token"}},"response":{"status":200,"state":{"operation":"summaryComposition","date":"2026-12-16"}}},
@@ -4671,6 +4664,40 @@
       }
     ]
   },
+  "iamApi/details": {
+    "requestMethod": "GET",
+    "dataType": "json",
+    "scenarios": [
+      { "description": "Owner reads root details", "trigger": { "cookies": { "accessToken": "owner-access-token" } }, "response": { "status": 200, "state": { "operation": "rootDetailList" } } },
+      { "description": "Manager reads root details", "trigger": { "cookies": { "accessToken": "manager-access-token" } }, "response": { "status": 200, "state": { "operation": "rootDetailList" } } },
+      { "description": "Employee reads root details", "trigger": { "cookies": { "accessToken": "employee-access-token" } }, "response": { "status": 200, "state": { "operation": "rootDetailList" } } },
+      { "description": "Web Administrator reads root details", "trigger": { "cookies": { "accessToken": "webadmin-access-token" } }, "response": { "status": 200, "state": { "operation": "rootDetailList" } } },
+      { "description": "Allowance fixture reads root details", "trigger": { "cookies": { "accessToken": "small-at-limit-access-token" } }, "response": { "status": 200, "responseData": [] } },
+      { "description": "Root details require a session", "trigger": {}, "response": { "status": 401, "responseData": { "errorCode": 0 } } }
+    ]
+  },
+  "iamApi/details/management": {
+    "requestMethod": "GET",
+    "dataType": "json",
+    "scenarios": [
+      { "description": "Owner reads managed root details", "trigger": { "cookies": { "accessToken": "owner-access-token" } }, "response": { "status": 200, "state": { "operation": "rootDetailList" }, "responseData": [{ "id": "root-detail-1", "name": "Site cleanup", "notes": "Leave the work area clean." }] } },
+      { "description": "Manager reads managed root details", "trigger": { "cookies": { "accessToken": "manager-access-token" } }, "response": { "status": 200, "state": { "operation": "rootDetailList" } } },
+      { "description": "Web Administrator reads managed root details", "trigger": { "cookies": { "accessToken": "webadmin-access-token" } }, "response": { "status": 200, "state": { "operation": "rootDetailList" } } },
+      { "description": "Employee cannot manage root details", "trigger": { "cookies": { "accessToken": "employee-access-token" } }, "response": { "status": 403, "responseData": { "errorCode": 2 } } },
+      { "description": "Management requires a session", "trigger": {}, "response": { "status": 401, "responseData": { "errorCode": 0 } } }
+    ]
+  },
+  "iamApi/details/management/update": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      { "description": "Owner updates a root detail", "trigger": { "cookies": { "accessToken": "owner-access-token" } }, "response": { "status": 200, "state": { "operation": "rootDetailUpdate" } } },
+      { "description": "Manager updates a root detail", "trigger": { "cookies": { "accessToken": "manager-access-token" } }, "response": { "status": 200, "state": { "operation": "rootDetailUpdate" } } },
+      { "description": "Web Administrator updates a root detail", "trigger": { "cookies": { "accessToken": "webadmin-access-token" } }, "response": { "status": 200, "state": { "operation": "rootDetailUpdate" } } },
+      { "description": "Employee cannot update root details", "trigger": { "cookies": { "accessToken": "employee-access-token" } }, "response": { "status": 403, "responseData": { "errorCode": 2 } } },
+      { "description": "Updating requires a session", "trigger": {}, "response": { "status": 401, "responseData": { "errorCode": 0 } } }
+    ]
+  },
   "iamApi/scopes": {
     "requestMethod": "GET",
     "dataType": "json",
@@ -4680,6 +4707,7 @@
         "trigger": { "cookies": { "accessToken": "owner-access-token" } },
         "response": {
           "status": 200,
+          "state": { "operation": "scopeList" },
           "responseData": [
             {
               "id": "scope-1",
@@ -4695,6 +4723,7 @@
         "trigger": { "cookies": { "accessToken": "manager-access-token" } },
         "response": {
           "status": 200,
+          "state": { "operation": "scopeList" },
           "responseData": [
             {
               "id": "scope-1",
@@ -4710,6 +4739,7 @@
         "trigger": { "cookies": { "accessToken": "employee-access-token" } },
         "response": {
           "status": 200,
+          "state": { "operation": "scopeList" },
           "responseData": [
             {
               "id": "scope-1",
@@ -4725,7 +4755,7 @@
         "trigger": { "cookies": { "accessToken": "small-at-limit-access-token" } },
         "response": { "status": 200, "responseData": [] }
       },
-      {"description":"Lists Scopes for Web Administrator","trigger":{"cookies":{"accessToken":"webadmin-access-token"}},"response":{"status":200,"responseData":[{"id":"scope-1","name":"Roofing","notes":"Protect the garden.","details":[{"id":"detail-1","name":"Shingles","notes":""}]}]}},
+      {"description":"Lists Scopes for Web Administrator","trigger":{"cookies":{"accessToken":"webadmin-access-token"}},"response":{"status":200,"state":{"operation":"scopeList"},"responseData":[{"id":"scope-1","name":"Roofing","notes":"Protect the garden.","details":[{"id":"detail-1","name":"Shingles","notes":""}]}]}},
       {
         "description": "Listing shared Scopes requires a session",
         "trigger": {},
@@ -4752,6 +4782,197 @@
       },
       {
         "description": "Creating a shared Scope requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/scopes/management": {
+    "requestMethod": "GET",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Lists the shared Scope management catalog for Owners",
+        "trigger": { "cookies": { "accessToken": "owner-access-token" } },
+        "response": {
+          "status": 200,
+          "state": { "operation": "scopeList" },
+          "responseData": [
+            {
+              "id": "scope-1",
+              "name": "Roofing",
+              "notes": "Protect the garden.",
+              "details": [
+                { "id": "detail-1", "name": "Shingles", "notes": "Long-lasting finish." },
+                { "id": "roof-detail-2", "name": "Underlayment", "notes": "Install a weather-resistant barrier." },
+                { "id": "roof-detail-3", "name": "Flashing", "notes": "Seal roof transitions." },
+                { "id": "roof-detail-4", "name": "Ventilation", "notes": "Maintain proper attic airflow." },
+                { "id": "roof-detail-5", "name": "Cleanup", "notes": "Remove roofing debris." }
+              ],
+              "scopes": [
+                {
+                  "id": "roof-preparation", "name": "Preparation", "notes": "Prepare the work area.",
+                  "details": [
+                    { "id": "prep-detail-1", "name": "Site protection", "notes": "" },
+                    { "id": "prep-detail-2", "name": "Access", "notes": "" },
+                    { "id": "prep-detail-3", "name": "Safety", "notes": "" },
+                    { "id": "prep-detail-4", "name": "Material staging", "notes": "" },
+                    { "id": "prep-detail-5", "name": "Inspection", "notes": "" }
+                  ],
+                  "scopes": [
+                    { "id": "prep-scope-1", "name": "Protect landscaping", "notes": "", "details": [] },
+                    { "id": "prep-scope-2", "name": "Set up access", "notes": "", "details": [] },
+                    { "id": "prep-scope-3", "name": "Install safety equipment", "notes": "", "details": [] },
+                    { "id": "prep-scope-4", "name": "Stage materials", "notes": "", "details": [] },
+                    { "id": "prep-scope-5", "name": "Inspect existing roof", "notes": "", "details": [] }
+                  ]
+                },
+                {
+                  "id": "roof-removal", "name": "Removal", "notes": "Remove existing roofing.",
+                  "details": [
+                    { "id": "removal-detail-1", "name": "Shingle removal", "notes": "" },
+                    { "id": "removal-detail-2", "name": "Underlayment removal", "notes": "" },
+                    { "id": "removal-detail-3", "name": "Flashing removal", "notes": "" },
+                    { "id": "removal-detail-4", "name": "Nail removal", "notes": "" },
+                    { "id": "removal-detail-5", "name": "Waste disposal", "notes": "" }
+                  ],
+                  "scopes": [
+                    { "id": "removal-scope-1", "name": "Strip shingles", "notes": "", "details": [] },
+                    { "id": "removal-scope-2", "name": "Remove felt", "notes": "", "details": [] },
+                    { "id": "removal-scope-3", "name": "Remove old flashing", "notes": "", "details": [] },
+                    { "id": "removal-scope-4", "name": "Clear fasteners", "notes": "", "details": [] },
+                    { "id": "removal-scope-5", "name": "Dispose of debris", "notes": "", "details": [] }
+                  ]
+                },
+                {
+                  "id": "roof-decking", "name": "Decking", "notes": "Inspect and repair roof decking.",
+                  "details": [
+                    { "id": "deck-detail-1", "name": "Deck inspection", "notes": "" },
+                    { "id": "deck-detail-2", "name": "Damaged boards", "notes": "" },
+                    { "id": "deck-detail-3", "name": "Fasteners", "notes": "" },
+                    { "id": "deck-detail-4", "name": "Surface preparation", "notes": "" },
+                    { "id": "deck-detail-5", "name": "Final inspection", "notes": "" }
+                  ],
+                  "scopes": [
+                    { "id": "deck-scope-1", "name": "Inspect decking", "notes": "", "details": [] },
+                    { "id": "deck-scope-2", "name": "Replace damaged decking", "notes": "", "details": [] },
+                    { "id": "deck-scope-3", "name": "Secure decking", "notes": "", "details": [] },
+                    { "id": "deck-scope-4", "name": "Prepare surface", "notes": "", "details": [] },
+                    { "id": "deck-scope-5", "name": "Verify repairs", "notes": "", "details": [] }
+                  ]
+                },
+                {
+                  "id": "roof-installation", "name": "Installation", "notes": "Install the new roof.",
+                  "details": [
+                    { "id": "install-detail-1", "name": "Drip edge", "notes": "" },
+                    { "id": "install-detail-2", "name": "Ice and water barrier", "notes": "" },
+                    { "id": "install-detail-3", "name": "Underlayment", "notes": "" },
+                    { "id": "install-detail-4", "name": "Shingles", "notes": "" },
+                    { "id": "install-detail-5", "name": "Ridge cap", "notes": "" }
+                  ],
+                  "scopes": [
+                    { "id": "install-scope-1", "name": "Install drip edge", "notes": "", "details": [] },
+                    { "id": "install-scope-2", "name": "Install barrier", "notes": "", "details": [] },
+                    { "id": "install-scope-3", "name": "Install underlayment", "notes": "", "details": [] },
+                    { "id": "install-scope-4", "name": "Install shingles", "notes": "", "details": [] },
+                    { "id": "install-scope-5", "name": "Install ridge cap", "notes": "", "details": [] }
+                  ]
+                },
+                {
+                  "id": "roof-finishing", "name": "Finishing", "notes": "Complete and inspect the roof.",
+                  "details": [
+                    { "id": "finish-detail-1", "name": "Flashing", "notes": "" },
+                    { "id": "finish-detail-2", "name": "Sealant", "notes": "" },
+                    { "id": "finish-detail-3", "name": "Ventilation", "notes": "" },
+                    { "id": "finish-detail-4", "name": "Site cleanup", "notes": "" },
+                    { "id": "finish-detail-5", "name": "Final walkthrough", "notes": "" }
+                  ],
+                  "scopes": [
+                    { "id": "finish-scope-1", "name": "Install flashing", "notes": "", "details": [] },
+                    { "id": "finish-scope-2", "name": "Seal penetrations", "notes": "", "details": [] },
+                    { "id": "finish-scope-3", "name": "Check ventilation", "notes": "", "details": [] },
+                    { "id": "finish-scope-4", "name": "Clean site", "notes": "", "details": [] },
+                    { "id": "finish-scope-5", "name": "Complete walkthrough", "notes": "", "details": [] }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "scope-2",
+              "name": "Exterior renovation and weatherproofing",
+              "notes": "Coordinate work around occupied homes and keep every entry clear.",
+              "details": [
+                { "id": "detail-3", "name": "Window sealing", "notes": "Use weather-rated sealant on all exterior frames." },
+                { "id": "detail-4", "name": "Siding repair", "notes": "Match the existing finish and color where possible." }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "description": "Lists the shared Scope management catalog for Managers",
+        "trigger": { "cookies": { "accessToken": "manager-access-token" } },
+        "response": { "status": 200, "state": { "operation": "scopeList" }, "responseData": [] }
+      },
+      {
+        "description": "Lists the shared Scope management catalog for Web Administrators",
+        "trigger": { "cookies": { "accessToken": "webadmin-access-token" } },
+        "response": { "status": 200, "state": { "operation": "scopeList" }, "responseData": [] }
+      },
+      {
+        "description": "Employee cannot read the Scope management catalog",
+        "trigger": { "cookies": { "accessToken": "employee-access-token" } },
+        "response": { "status": 403, "responseData": { "errorCode": 2 } }
+      },
+      {
+        "description": "Reading the Scope management catalog requires a session",
+        "trigger": {},
+        "response": { "status": 401, "responseData": { "errorCode": 0 } }
+      }
+    ]
+  },
+  "iamApi/scopes/management/update": {
+    "requestMethod": "POST",
+    "dataType": "json",
+    "scenarios": [
+      {
+        "description": "Rejects a Scope update with a blank name",
+        "trigger": {
+          "params": { "id": "scope-1", "name": "" },
+          "cookies": { "accessToken": "owner-access-token" }
+        },
+        "response": { "status": 400, "responseData": { "errorCode": 2 } }
+      },
+      {
+        "description": "Simulates a shared Scope update failure",
+        "trigger": {
+          "params": { "id": "scope-error" },
+          "cookies": { "accessToken": "owner-access-token" }
+        },
+        "response": { "status": 500, "responseData": { "errorCode": 1 } }
+      },
+      {
+        "description": "Owner updates a shared Scope and scopeDetails",
+        "trigger": { "cookies": { "accessToken": "owner-access-token" } },
+        "response": { "status": 200, "state": { "operation": "scopeUpdate" } }
+      },
+      {
+        "description": "Manager updates a shared Scope and scopeDetails",
+        "trigger": { "cookies": { "accessToken": "manager-access-token" } },
+        "response": { "status": 200, "state": { "operation": "scopeUpdate" } }
+      },
+      {
+        "description": "Web Administrator updates a shared Scope and scopeDetails",
+        "trigger": { "cookies": { "accessToken": "webadmin-access-token" } },
+        "response": { "status": 200, "state": { "operation": "scopeUpdate" } }
+      },
+      {
+        "description": "Employee cannot update shared Scopes",
+        "trigger": { "cookies": { "accessToken": "employee-access-token" } },
+        "response": { "status": 403, "responseData": { "errorCode": 2 } }
+      },
+      {
+        "description": "Updating a shared Scope requires a session",
         "trigger": {},
         "response": { "status": 401, "responseData": { "errorCode": 0 } }
       }
