@@ -113,8 +113,11 @@ test('root detail management persists edits and protects management endpoints', 
   const owner = 'owner-access-token';
   const employee = 'employee-access-token';
   const list = await getStep4Resource(baseUrl, 'details/management', owner);
-  const [detail] = await list.json();
+  const details = await list.json();
+  const [detail] = details;
   assert.equal(list.status, 200);
+  assert.equal(details.length, 100);
+  assert.equal(new Set(details.map((item) => item.id)).size, 100);
   assert.equal(detail.id, 'root-detail-1');
   const bad = await postStep4Resource(baseUrl, 'details/management', 'update', owner, { ...detail, name: ' ' });
   assert.equal(bad.status, 400);
@@ -130,11 +133,11 @@ test('root detail management persists edits and protects management endpoints', 
   assert.deepEqual(await response.json(), updated);
   const employeeCatalog = await getStep4Resource(baseUrl, 'details', employee);
   assert.equal(employeeCatalog.status, 200);
-  assert.deepEqual(await employeeCatalog.json(), [updated]);
+  assert.deepEqual(await employeeCatalog.json(), [updated, ...details.slice(1)]);
   for (const token of ['manager-access-token', 'webadmin-access-token']) {
     const managed = await getStep4Resource(baseUrl, 'details/management', token);
     assert.equal(managed.status, 200);
-    assert.deepEqual(await managed.json(), [updated]);
+    assert.deepEqual(await managed.json(), [updated, ...details.slice(1)]);
     assert.equal((await postStep4Resource(baseUrl, 'details/management', 'update', token, updated)).status, 200);
   }
 });
@@ -830,7 +833,8 @@ test('protects Scope management reads and persists authorized Scope and scopeDet
   const original = await getStep4Resource(baseUrl, managementUrl, 'owner-access-token');
   assert.equal(original.status, 200);
   const originalScopes = await original.json();
-  assert.equal(originalScopes.length, 2);
+  assert.equal(originalScopes.length, 100);
+  assert.equal(new Set(originalScopes.map((item) => item.id)).size, 100);
   assert.equal(originalScopes[0].details[0].name, 'Shingles');
   assert.equal(originalScopes[0].details.length, 5);
   assert.equal(originalScopes[0].scopes.length, 5);
@@ -843,7 +847,7 @@ test('protects Scope management reads and persists authorized Scope and scopeDet
   for (const token of ['manager-access-token', 'webadmin-access-token']) {
     const response = await getStep4Resource(baseUrl, managementUrl, token);
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).length, 2);
+    assert.equal((await response.json()).length, 100);
     const update = await postStep4Resource(
       baseUrl,
       managementUrl,
